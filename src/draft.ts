@@ -1,15 +1,20 @@
-import {normalizeKitchen,normalizeWardrobe,kitchenDefault,wardrobeDefault,facade,layouts,tops,tones,kitchenSize,wardrobeSize,kitchenCost,wardrobeCost,money,fixtureName,runName,kitchenPlan,doorCount} from './pricing';
+import {normalizeKitchen,normalizeWardrobe,kitchenDefault,legacyKitchenDefault,wardrobeDefault,facade,layouts,tops,tones,kitchenSize,wardrobeSize,kitchenCost,wardrobeCost,money,fixtureName,runName,kitchenPlan,doorCount} from './pricing';
 import type {Fixture} from './pricing';
 import type {Kitchen,Wardrobe} from './pricing';
 export type Draft={kitchen:Kitchen;wardrobe:Wardrobe;mode:'kitchen'|'wardrobe';origin:Partial<Record<'kitchen'|'wardrobe',string>>};
 const key='tako-config-v1';
+const legacyStarter=JSON.stringify(normalizeKitchen(legacyKitchenDefault));
 export function readDraft():Draft{
   try {
     const saved=JSON.parse(localStorage.getItem(key)||'null');
     const share=new URLSearchParams(location.hash.slice(1)).get('config');
     const linked=share?JSON.parse(share.startsWith('{')?share:new TextDecoder().decode(Uint8Array.from(atob(share),c=>c.charCodeAt(0)))):null;
     const mode=linked?.mode==='wardrobe'||(!linked&&saved?.mode==='wardrobe')?'wardrobe':'kitchen';
-    return {kitchen:normalizeKitchen(linked?.mode==='kitchen'?linked.data:saved?.kitchen),wardrobe:normalizeWardrobe(linked?.mode==='wardrobe'?linked.data:saved?.wardrobe),mode,origin:linked?{[mode]:typeof linked.origin==='string'?linked.origin:undefined}:saved?.origin??{}};
+    const storedKitchen=normalizeKitchen(saved?.kitchen);
+    const kitchen=linked?.mode==='kitchen'
+      ? normalizeKitchen(linked.version===2?linked.data:{...legacyKitchenDefault,...linked.data})
+      : JSON.stringify(storedKitchen)===legacyStarter?kitchenDefault:storedKitchen;
+    return {kitchen,wardrobe:normalizeWardrobe(linked?.mode==='wardrobe'?linked.data:saved?.wardrobe),mode,origin:linked?{[mode]:typeof linked.origin==='string'?linked.origin:undefined}:saved?.origin??{}};
   }catch{return {kitchen:kitchenDefault,wardrobe:wardrobeDefault,mode:'kitchen',origin:{}};}
 }
 export function saveDraft(draft:Draft){try{localStorage.setItem(key,JSON.stringify(draft));}catch{/* storage can be disabled */}}
@@ -34,7 +39,7 @@ export function shareLink(draft:Draft){
   const original=draft.mode==='kitchen'?kitchenDefault:wardrobeDefault;
   const defaults=Object.entries(original);
   const data=Object.fromEntries(Object.entries(draft[draft.mode]).filter(([key,value])=>JSON.stringify(value)!==JSON.stringify(defaults.find(([k])=>k===key)?.[1])));
-  const json=JSON.stringify({mode:draft.mode,data,origin:draft.origin[draft.mode]});
+  const json=JSON.stringify({version:2,mode:draft.mode,data,origin:draft.origin[draft.mode]});
   url.hash=new URLSearchParams({config:btoa(String.fromCharCode(...new TextEncoder().encode(json)))}).toString();
   return url.href;
 }

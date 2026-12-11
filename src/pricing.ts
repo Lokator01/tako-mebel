@@ -31,8 +31,13 @@ export const references = {
   wardrobe:['https://adexo.ru/raspashnoj-shkaf.html','https://kupeural.ru/raspashnye-shkafy','https://bmf1.ru/catalog/shkafy/','https://soberi-mebel.ru/shkafy/raspashnoy/'],
 };
 // Market references inform the model. The rates above are estimates, not supplier tariffs.
-export const kitchenDefault: Kitchen = {layout:'straight',a:3200,b:2050,c:1900,islandLength:1500,islandDepth:750,material:'film',tone:'graphite',upper:'oak',top:'hpl',drawers:false,ceiling:false,light:true,noUpper:false,hardware:false,towers:0,splash:false,sink:true,approximate:false,appliances:['hob'],storage:'standard',drawerModules:0,shelfModules:0,cabinetOverrides:{},
+export const legacyKitchenDefault: Kitchen = {layout:'straight',a:3200,b:2050,c:1900,islandLength:1500,islandDepth:750,material:'film',tone:'graphite',upper:'oak',top:'hpl',drawers:false,ceiling:false,light:true,noUpper:false,hardware:false,towers:0,splash:false,sink:true,approximate:false,appliances:['hob'],storage:'standard',drawerModules:0,shelfModules:0,cabinetOverrides:{},
   height:2600,roomDepth:2700,workHeight:880,upperHeight:700,body:'',cornerSide:'right',windowWidth:0,windowAt:50,doorWidth:0,doorAt:70,outlets:2,socketAt:52,switchOn:true,hood:true,hoodStyle:'open',oven:true,sinkWidth:440,roundSink:false,positions:{sink:{run:0,position:23},hob:{run:0,position:72}},cabinetDetails:{},islandStyle:'cabinets',islandOffset:0,islandGap:950,stools:0,popSocket:false,
+};
+export const kitchenDefault:Kitchen={
+  ...legacyKitchenDefault,layout:'corner',a:3600,b:2450,top:'compact',splash:true,hoodStyle:'hidden',
+  appliances:['hob','dishwasher','fridge'],
+  positions:{sink:{run:0,position:100},hob:{run:0,position:57},fridge:{run:0,position:7},dishwasher:{run:1,position:58}},
 };
 export const baseBay = (index:number):Bay => ({ shelves:index===1?2:0, drawers:0, rod:index!==1, loft:true });
 export const wardrobeDefault:Wardrobe = {w:2400,h:2500,d:600,count:3,doors:'swing',construction:'case',material:'ldsp',tone:'walnut',light:false,bays:[baseBay(0),{shelves:3,drawers:3,rod:false,loft:true},baseBay(2)],shape:'straight',returnWidth:1500,leaves:0,mirror:'none',supportHeight:70,plinth:true,ceilingGap:0};

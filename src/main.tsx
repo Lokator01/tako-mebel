@@ -1,5 +1,5 @@
 import {createRoot} from 'react-dom/client';
-import {useEffect,useState} from 'react';
+import {useEffect,useLayoutEffect,useState} from 'react';
 import {Box,PanelsTopLeft,Phone} from 'lucide-react';
 import {TakoHeader,TakoHero,TakoProjects,TakoCaseDetail,TakoProcess,TakoFooter} from './tako-landing';
 import {tel} from './tako-content';
@@ -24,7 +24,12 @@ function App(){
   const chosen=selection(mode,draft);
   useEffect(()=>saveDraft(draft),[draft]);
   useEffect(()=>{if(!toast)return;const t=window.setTimeout(()=>setToast(''),3600);return ()=>clearTimeout(t);},[toast]);
-  useEffect(()=>{
+  useLayoutEffect(()=>{
+    if(performance.getEntriesByType('navigation').some(entry=>(entry as PerformanceNavigationTiming).type==='reload')){
+      if(location.hash)history.replaceState(history.state,'',location.pathname+location.search);
+      window.scrollTo({top:0,left:0,behavior:'instant'});
+      return;
+    }
     if(new URLSearchParams(location.hash.slice(1)).has('config'))history.replaceState(null,'','#constructor');
     if(location.hash)document.getElementById(location.hash.slice(1))?.scrollIntoView({behavior:'instant'});
   },[]);

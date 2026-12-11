@@ -16,6 +16,43 @@ const textureTones=new Set(['walnut','oak','light','smoked']);
 const wooden=(tone:Tone)=>textureTones.has(tone);
 const tall=(kind:KitchenModule['kind'])=>kind==='tower'||kind==='fridge'||kind==='microwave';
 const topHeight=.037, base=.108;
+const bowlDepth=.187;
+
+function bowlOutline(width:number,depth:number,round:boolean){
+  const shape=new T.Shape();
+  if(round){shape.absellipse(0,0,width/2,depth/2,0,Math.PI*2,false);return shape;}
+  const x=width/2,z=depth/2,r=Math.min(.042,x/2,z/2);
+  shape.moveTo(-x+r,-z);
+  shape.lineTo(x-r,-z);shape.quadraticCurveTo(x,-z,x,-z+r);
+  shape.lineTo(x,z-r);shape.quadraticCurveTo(x,z,x-r,z);
+  shape.lineTo(-x+r,z);shape.quadraticCurveTo(-x,z,-x,z-r);
+  shape.lineTo(-x,-z+r);shape.quadraticCurveTo(-x,-z,-x+r,-z);
+  return shape;
+}
+
+function sinkBowl(width:number,depth:number,round:boolean){
+  const segments=48,positions=[0,-bowlDepth,0],indices:number[]=[];
+  const profile=[
+    {scale:.73,level:-bowlDepth},{scale:.81,level:-.176},{scale:.86,level:-.148},
+    {scale:.96,level:.020},{scale:1,level:.038},{scale:1.04,level:.043},{scale:1.078,level:.039},
+  ];
+  for(const {scale,level} of profile){
+    const points=bowlOutline(width*scale,depth*scale,round).getSpacedPoints(segments);
+    for(const point of points.slice(0,segments))positions.push(point.x,level,-point.y);
+  }
+  for(let i=0;i<segments;i++){
+    const next=(i+1)%segments;
+    indices.push(0,1+i,1+next);
+    for(let row=0;row<profile.length-1;row++){
+      const a=1+row*segments,b=a+segments;
+      indices.push(a+i,b+i,b+next,a+i,b+next,a+next);
+    }
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  geo.setIndex(indices);geo.computeVertexNormals();
+  return geo;
+}
 
 function buildStudio(host:HTMLDivElement, initial:Kitchen, fail:()=>void,toggleLight:()=>void,pickCabinet:(id:string)=>boolean):State {
   const canvas=document.createElement('canvas');
@@ -33,10 +70,11 @@ function buildStudio(host:HTMLDivElement, initial:Kitchen, fail:()=>void,toggleL
   scene.background=new T.Color('#a99b8c');scene.fog=new T.Fog('#a99b8c',18,45);
   const camera=new T.PerspectiveCamera(38,1,.05,70);
   const controls=new OrbitControls(camera,canvas);
-  controls.enablePan=false;controls.enableDamping=true;controls.dampingFactor=.15;
-  controls.minPolarAngle=.36;controls.maxPolarAngle=Math.PI*.482;
-  controls.enableZoom=false;
-  canvas.style.touchAction='pan-y';
+  controls.enablePan=true;controls.enableDamping=true;controls.dampingFactor=.15;
+  controls.minPolarAngle=.23;controls.maxPolarAngle=Math.PI*.488;
+  controls.enableZoom=true;controls.zoomToCursor=true;controls.zoomSpeed=.8;
+  controls.screenSpacePanning=true;
+  canvas.style.touchAction='none';
 
   const pmrem=new T.PMREMGenerator(renderer),room=new RoomEnvironment();
   const environment=pmrem.fromScene(room,.06);
@@ -59,7 +97,8 @@ function buildStudio(host:HTMLDivElement, initial:Kitchen, fail:()=>void,toggleL
   const seal=material('#393531',.78),linen=material('#8b8177',.76),bronze=material('#9b7655',.36,.62);
   const strip=material('#ffe0a2');strip.emissive.set('#ffd691');strip.emissiveIntensity=2.2;
   const steel=material('#a9aeb0',.29,.82);
-  const registered=[lower,upper,interior,counter,plaster,floorMat,grout,metal,dark,glass,seal,linen,bronze,strip,pane,steel];
+  const satinSteel=material('#b6b9b9',.37,.73);satinSteel.side=T.DoubleSide;
+  const registered=[lower,upper,interior,counter,plaster,floorMat,grout,metal,dark,glass,seal,linen,bronze,strip,pane,steel,satinSteel];
   const floor=new T.Mesh(new T.PlaneGeometry(120,120),floorMat);
   floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
   const furniture=new T.Group();scene.add(furniture);
@@ -68,7 +107,8 @@ function buildStudio(host:HTMLDivElement, initial:Kitchen, fail:()=>void,toggleL
   const geometry=new Map<string,T.BufferGeometry>(),usedGeometry=new Set<string>();
   let frame=0,stopped=false,last=0,span=1,showInterior=false,center=new T.Vector3();
   let bounds=new T.Box3(new T.Vector3(-1.8,0,0),new T.Vector3(1.8,2.52,2.45));
-  let previousShape='';
+  let previousShape='',viewSide=1;
+  let lightSwitch:T.Vector3|null=null;
   const toggled=new Set<string>();
   const draw=()=>{if(!stopped&&!frame)frame=requestAnimationFrame(render);};
 
@@ -91,7 +131,7 @@ function buildStudio(host:HTMLDivElement, initial:Kitchen, fail:()=>void,toggleL
   }
   function frameCamera(reset:boolean){
     const from=camera.position.clone().sub(controls.target);
-    if(reset||from.length()<.1)from.set(2.2,2.1,5.2);
+    if(reset||from.length()<.1)from.set(2.18*viewSide,2.45,5.2);
     const direction=from.clone().normalize(),right=new T.Vector3(0,1,0).cross(direction).normalize();
     const up=direction.clone().cross(right);
     const tangent=Math.tan(T.MathUtils.degToRad(camera.fov/2));
@@ -102,8 +142,9 @@ function buildStudio(host:HTMLDivElement, initial:Kitchen, fail:()=>void,toggleL
       distance=Math.max(distance,local.dot(direction)+screen*1.17);
     }
     const ratio=reset?1:T.MathUtils.clamp(from.length()/span,.58,1.8);
-    span=distance;controls.target.copy(center);
-    controls.minDistance=span*.43;controls.maxDistance=span*2.35;
+    span=distance;controls.target.copy(center);controls.cursor.copy(center);
+    controls.maxTargetRadius=Math.max(2.75,bounds.getSize(new T.Vector3()).length()*.65);
+    controls.minDistance=.28;controls.maxDistance=span*2.35;
     camera.position.copy(center).add(from.setLength(distance*ratio));
     controls.update();draw();
   }
@@ -160,7 +201,7 @@ function buildStudio(host:HTMLDivElement, initial:Kitchen, fail:()=>void,toggleL
       if(entry.fold)entry.fold.rotation.x=-entry.group.rotation.x*1.72;
       entry.group.name=entry.id;entry.group.userData.movable=entry.id;moving.push(entry);
     };
-    furniture.clear();usedGeometry.clear();moving=[];
+    furniture.clear();usedGeometry.clear();moving=[];lightSwitch=null;
     const upperTone=config.upper||config.tone;
     for(const [mat,tone] of [[lower,config.tone],[upper,upperTone],[interior,config.body||config.tone]] as const){
       mat.map=wooden(tone)?map(tone):null;
@@ -176,6 +217,7 @@ function buildStudio(host:HTMLDivElement, initial:Kitchen, fail:()=>void,toggleL
     const tallH=Math.min(wallHeight-.035,config.ceiling?wallHeight-.035:2.26);
     const returnRight=runs.some(run=>run.side==='right');
     const returnLeft=runs.some(run=>run.side==='left');
+    viewSide=returnRight&&!returnLeft?-1:1;
     const poses=runs.map((run,i)=>runPose(config,run,i));
     const roomDepth=Math.max(.82,...poses.map((pose,i)=>(pose.z+(pose.angle?runs[i].length:runs[i].depth)/2)/1000));
     const actualDepth=config.roomDepth/1000;
@@ -376,48 +418,39 @@ function buildStudio(host:HTMLDivElement, initial:Kitchen, fail:()=>void,toggleL
           }else door(id+':base',x,(base+standardHeight)/2,w,h-.008,lower,front,guard);
         }else box(group,x,(base+standardHeight)/2,front,w-.003,standardHeight-base,.020,lower);
         if(module.kind==='sink'){
-          const basin=Math.min(w-.064,config.sinkWidth/1000),long=Math.min(depth-.115,config.roundSink?basin:.393),rim=(w-basin)/2;
-          if(config.roundSink){
-            const radius=Math.min(basin,long)/2-.006;
-            const key='sink/cut/'+[w,depth,radius].join('/');usedGeometry.add(key);
-            let g=geometry.get(key);
-            if(!g){
-              const profile=new T.Shape(),half=(depth+.029)/2;
-              profile.moveTo(-w/2,-half);profile.lineTo(w/2,-half);profile.lineTo(w/2,half);profile.lineTo(-w/2,half);profile.closePath();
-              const hole=new T.Path();hole.absarc(0,0,radius,0,Math.PI*2,true);profile.holes.push(hole);
-              g=new T.ExtrudeGeometry(profile,{depth:.038,bevelEnabled:false,curveSegments:26});geometry.set(key,g);
-            }
-            const cut=new T.Mesh(g,counter);cut.position.set(x,standardHeight,0);cut.rotation.x=-Math.PI/2;cut.castShadow=true;cut.receiveShadow=true;group.add(cut);
-            ring(group,x,standardHeight+.037,0,radius+.005,.012,metal);
-            const bowlKey='round-bowl/'+radius;usedGeometry.add(bowlKey);
-            let bowl=geometry.get(bowlKey);
-            if(!bowl){bowl=new T.LatheGeometry([new T.Vector2(0,-.183),new T.Vector2(radius*.76,-.182),new T.Vector2(radius*.86,-.162),new T.Vector2(radius*.94,-.028),new T.Vector2(radius,.037)],32);geometry.set(bowlKey,bowl);}
-            const interiorSteel=steel;interiorSteel.side=T.DoubleSide;
-            const sinkBowl=new T.Mesh(bowl,interiorSteel);sinkBowl.position.set(x,standardHeight,0);sinkBowl.name='sink-bowl';group.add(sinkBowl);
-          }else{
-            box(group,x-w/2+rim/2,standardHeight+.019,0,rim,.038,depth+.029,counter);
-            box(group,x+w/2-rim/2,standardHeight+.019,0,rim,.038,depth+.029,counter);
-            for(const direction of [-1,1])box(group,x,standardHeight+.019,direction*(depth+long)/4,basin,.038,(depth-long)/2+.014,counter);
-            const bowlBottom=box(group,x,standardHeight-.192,0,basin,.020,long,steel,.008);if(bowlBottom)bowlBottom.name='sink-bowl';
-            for(const sign of [-1,1]){
-              box(group,x+sign*basin/2,standardHeight-.078,0,.014,.225,long,steel,.006);
-              box(group,x,standardHeight-.078,sign*long/2,basin,.225,.014,steel,.006);
-            }
+          const basin=Math.min(w-.064,config.sinkWidth/1000);
+          const long=Math.min(depth-.115,config.roundSink?basin:.393);
+          const key='sink/cut/'+[w,depth,basin,long,config.roundSink].join('/');
+          usedGeometry.add(key);
+          let cutGeometry=geometry.get(key);
+          if(!cutGeometry){
+            const profile=new T.Shape(),half=(depth+.029)/2;
+            profile.moveTo(-w/2,-half);profile.lineTo(w/2,-half);profile.lineTo(w/2,half);profile.lineTo(-w/2,half);profile.closePath();
+            profile.holes.push(bowlOutline(basin+.010,long+.010,config.roundSink));
+            cutGeometry=new T.ExtrudeGeometry(profile,{depth:topHeight,bevelEnabled:false,curveSegments:18});
+            geometry.set(key,cutGeometry);
           }
-          const drainY=standardHeight-(config.roundSink?.178:.179);
-          ring(group,x,drainY,0,.037,.008,dark,true);
-          ring(group,x,drainY+.005,0,.032,.005,steel).name='sink-drain';
-          for(let slot=0;slot<6;slot++){
-            const angle=slot*Math.PI/3;
-            ring(group,x+Math.cos(angle)*.017,drainY+.006,Math.sin(angle)*.017,.0028,.001,steel,true);
+          const cut=new T.Mesh(cutGeometry,counter);cut.position.set(x,standardHeight,0);cut.rotation.x=-Math.PI/2;cut.castShadow=true;cut.receiveShadow=true;group.add(cut);
+          const bowlKey='sink/bowl/'+[basin,long,config.roundSink].join('/');
+          usedGeometry.add(bowlKey);
+          let bowl=geometry.get(bowlKey);
+          if(!bowl){bowl=sinkBowl(basin,long,config.roundSink);geometry.set(bowlKey,bowl);}
+          const sinkMesh=new T.Mesh(bowl,satinSteel);sinkMesh.position.set(x,standardHeight,0);sinkMesh.name='sink-bowl';group.add(sinkMesh);
+          const drainY=standardHeight-bowlDepth+.005;
+          ring(group,x,drainY,0,.033,.007,satinSteel,true).name='sink-drain';
+          ring(group,x,drainY+.005,0,.023,.004,dark,true);
+          for(let slot=0;slot<5;slot++){
+            const angle=slot*2*Math.PI/5;
+            const grate=box(group,x+Math.cos(angle)*.010,drainY+.008,Math.sin(angle)*.010,.007,.002,.003,satinSteel,.0004);
+            if(grate)grate.rotation.y=-angle;
           }
           const faucetDepth=-depth*.405;
           ring(group,x,standardHeight+.046,faucetDepth,.027,.018,steel,true);
-          const key='tap-arched';usedGeometry.add(key);
-          let tapGeometry=geometry.get(key);
+          const tapKey='tap-arched';usedGeometry.add(tapKey);
+          let tapGeometry=geometry.get(tapKey);
           if(!tapGeometry){
             const arc=new T.CatmullRomCurve3([new T.Vector3(0,0,0),new T.Vector3(0,.19,0),new T.Vector3(0,.295,.042),new T.Vector3(0,.29,.156),new T.Vector3(0,.219,.205)]);
-            tapGeometry=new T.TubeGeometry(arc,22,.011,8,false);geometry.set(key,tapGeometry);
+            tapGeometry=new T.TubeGeometry(arc,22,.011,8,false);geometry.set(tapKey,tapGeometry);
           }
           const tap=new T.Mesh(tapGeometry,steel);tap.position.set(x,standardHeight+.044,faucetDepth);tap.name='sink-faucet';group.add(tap);
           ring(group,x+.077,standardHeight+.055,faucetDepth,.017,.031,steel,true);
@@ -497,6 +530,7 @@ function buildStudio(host:HTMLDivElement, initial:Kitchen, fail:()=>void,toggleL
       const addSocket=(left:number,kind:'socket'|'switch',y=standardHeight+.19,z=.013)=>{
         const plate=box(furniture,left,y,z,.072,.077,.022,linen,.005);
         if(kind==='switch'){
+          lightSwitch=new T.Vector3(left,y,z+.024);
           const rocker=box(furniture,left,y,z+.014,.039,.045,.009,config.switchOn?bronze:dark);
           for(const part of [plate,rocker])if(part){part.name='worktop-light-switch';part.userData.switch=true;}
         }else for(const offset of [-.013,.013])box(furniture,left+offset,y,z+.015,.009,.017,.007,dark);
@@ -514,10 +548,16 @@ function buildStudio(host:HTMLDivElement, initial:Kitchen, fail:()=>void,toggleL
   }
 
   const ray=new T.Raycaster(), point=new T.Vector2();
-  let pointerOrigin=[0,0],touchDistance=0;
-  const down=(e:PointerEvent)=>{pointerOrigin=[e.clientX,e.clientY];};
+  let pointerOrigin:T.Vector2|null=null;
+  const pointers=new Set<number>();
+  const down=(e:PointerEvent)=>{
+    pointers.add(e.pointerId);
+    pointerOrigin=pointers.size===1&&e.button===0&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey?new T.Vector2(e.clientX,e.clientY):null;
+  };
   const up=(e:PointerEvent)=>{
-    if(Math.hypot(e.clientX-pointerOrigin[0],e.clientY-pointerOrigin[1])>5)return;
+    pointers.delete(e.pointerId);
+    const start=pointerOrigin;pointerOrigin=null;
+    if(!start||Math.hypot(e.clientX-start.x,e.clientY-start.y)>5)return;
     const box=canvas.getBoundingClientRect();
     point.set((e.clientX-box.left)/box.width*2-1,-(e.clientY-box.top)/box.height*2+1);
     ray.setFromCamera(point,camera);
@@ -531,22 +571,23 @@ function buildStudio(host:HTMLDivElement, initial:Kitchen, fail:()=>void,toggleL
     camera.position.copy(controls.target).add(offset.setLength(T.MathUtils.clamp(offset.length()*factor,controls.minDistance,controls.maxDistance)));
     controls.update();draw();
   }
-  const wheel=(e:WheelEvent)=>{e.preventDefault();zoom(e.deltaY>0?1.11:.90);};
-  const touch=(e:TouchEvent)=>{
-    if(e.touches.length!==2){touchDistance=0;return;}
-    const next=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
-    if(touchDistance&&e.cancelable){e.preventDefault();zoom(touchDistance/next);}
-    touchDistance=next;
-  };
+  function focusLightSwitch(){
+    if(!lightSwitch)return;
+    const target=lightSwitch.clone();
+    controls.target.copy(target);
+    camera.position.copy(target).add(new T.Vector3(.13,.21,.77));
+    controls.update();draw();
+  }
   const lost=(e:Event)=>{e.preventDefault();fail();};
+  const cancel=(e:PointerEvent)=>{pointers.delete(e.pointerId);pointerOrigin=null;};
   canvas.addEventListener('webglcontextlost',lost);canvas.addEventListener('pointerdown',down);canvas.addEventListener('pointerup',up);
-  canvas.addEventListener('wheel',wheel,{passive:false});
-  canvas.addEventListener('touchmove',touch,{passive:false});canvas.addEventListener('touchend',touch);
+  canvas.addEventListener('pointercancel',cancel);
   controls.addEventListener('change',draw);
   const observer=new ResizeObserver(resize);observer.observe(host);
   resize();update(initial,true);
   return {update,inside(open){showInterior=open;toggled.clear();draw();},command(c){
     if(c.kind==='reset'||c.kind==='front')frameCamera(true);
+    else if(c.kind==='switch')focusLightSwitch();
     else zoom(c.kind==='in'?.84:1.18);
   },async exportModel(){
     const {GLTFExporter}=await import('three/addons/exporters/GLTFExporter.js');

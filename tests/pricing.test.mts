@@ -1,11 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {kitchenCost,kitchenDefault,kitchenPlan,normalizeKitchen,islandPosition,normalizeWardrobe,doorCount,dim,overlapsKitchenWindow,wallSwitchPosition,runPose} from '../src/pricing.ts';
+import {kitchenCost,kitchenDefault,kitchenPlan,legacyKitchenDefault,normalizeKitchen,islandPosition,normalizeWardrobe,doorCount,dim,overlapsKitchenWindow,wallSwitchPosition,runPose} from '../src/pricing.ts';
 import {budgetOption,fromArea,opening} from '../src/kitchen-layout.ts';
 test('sink, hob and hood are present in the starting configuration',()=>{
   const plan=kitchenPlan(kitchenDefault);
   assert.ok(kitchenDefault.hood);
-  assert.deepEqual(plan.runs[0].modules.filter(item=>item.kind==='sink'||item.kind==='hob').map(item=>item.kind),['sink','hob']);
+  assert.equal(kitchenDefault.layout,'corner');
+  assert.ok(plan.runs[0].modules.some(item=>item.kind==='sink'&&item.corner));
+  assert.ok(plan.runs[0].modules.some(item=>item.kind==='hob'));
+  assert.deepEqual(plan.missing,[]);
 });
 test('all supported plans use bounded, non-overlapping modules',()=>{
   for(const layout of ['straight','corner','u','island'] as const)for(const width of [1200,2900,3900,6500]){
@@ -30,7 +33,7 @@ test('fixtures move between free positions and the request survives normalizatio
   assert.equal(opening(1500,100,3200).x,750);
 });
 test('adding a dishwasher compacts fragmented space when there is room on the same wall',()=>{
-  const config=normalizeKitchen({a:3200,positions:{sink:{run:0,position:30},hob:{run:0,position:70},dishwasher:{run:0,position:50}},appliances:['hob','dishwasher']});
+  const config=normalizeKitchen({...legacyKitchenDefault,positions:{sink:{run:0,position:30},hob:{run:0,position:70},dishwasher:{run:0,position:50}},appliances:['hob','dishwasher']});
   const plan=kitchenPlan(config);
   assert.equal(plan.missing.length,0);
   const fixtures=plan.runs[0].modules.filter(m=>m.kind!=='cabinet');
@@ -38,7 +41,7 @@ test('adding a dishwasher compacts fragmented space when there is room on the sa
   assert.ok(fixtures.every((m,i)=>i===0||m.start>=fixtures[i-1].start+fixtures[i-1].width));
 });
 test('drawer counts, round sink range and per-module dimensions are validated',()=>{
-  const configuration=normalizeKitchen({layout:'straight',a:5200,roundSink:true,sinkWidth:650,storage:'custom',cabinetOverrides:{'0:0':'drawers'},cabinetDetails:{'0:0':{count:4,face:550,flap:'lift'}}});
+  const configuration=normalizeKitchen({...legacyKitchenDefault,a:5200,roundSink:true,sinkWidth:650,storage:'custom',cabinetOverrides:{'0:0':'drawers'},cabinetDetails:{'0:0':{count:4,face:550,flap:'lift'}}});
   assert.equal(configuration.sinkWidth,480);
   assert.equal(configuration.cabinetDetails['0:0'].count,4);
   assert.ok(configuration.cabinetDetails['0:0'].face*4<configuration.workHeight);

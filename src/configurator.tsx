@@ -9,7 +9,7 @@ import {contacts} from './brand';
 const Scene=lazy(()=>import('./wardrobe-scene'));
 const woodList:Tone[]=['walnut','oak','light','smoked','cashmere','milk','graphite','olive','gray'];
 type View='outside'|'inside'|'hidden';
-export type SceneCommand={kind:'front'|'reset'|'in'|'out'|'drawers'|'export';stamp:number};
+export type SceneCommand={kind:'front'|'reset'|'in'|'out'|'drawers'|'export'|'switch';stamp:number};
 export type Room='studio'|'wall'|'niche';
 export type LightMode='auto'|'on'|'off';
 function Samples({options,value,onChange}:{options:Tone[];value:Tone;onChange:(t:Tone)=>void}){
