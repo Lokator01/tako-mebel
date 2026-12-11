@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {kitchenCost,kitchenDefault,kitchenPlan,normalizeKitchen,islandPosition,normalizeWardrobe,doorCount,dim} from '../src/pricing.ts';
+import {kitchenCost,kitchenDefault,kitchenPlan,normalizeKitchen,islandPosition,normalizeWardrobe,doorCount,dim,overlapsKitchenWindow,wallSwitchPosition,runPose} from '../src/pricing.ts';
 import {budgetOption,fromArea,opening} from '../src/kitchen-layout.ts';
 test('sink, hob and hood are present in the starting configuration',()=>{
   const plan=kitchenPlan(kitchenDefault);
@@ -8,7 +8,7 @@ test('sink, hob and hood are present in the starting configuration',()=>{
   assert.deepEqual(plan.runs[0].modules.filter(item=>item.kind==='sink'||item.kind==='hob').map(item=>item.kind),['sink','hob']);
 });
 test('all supported plans use bounded, non-overlapping modules',()=>{
-  for(const layout of ['straight','corner','u','g','island'] as const)for(const width of [1200,2900,3900,6500]){
+  for(const layout of ['straight','corner','u','island'] as const)for(const width of [1200,2900,3900,6500]){
     const config=normalizeKitchen({layout,a:width,appliances:['hob','dishwasher','washer','fridge','microwave']});
     const {runs}=kitchenPlan(config);
     assert.ok(runs.some(r=>r.modules.some(m=>m.kind==='sink')));
@@ -70,4 +70,23 @@ test('wardrobe continues to support two sections and two sliding leaves',()=>{
   const model=normalizeWardrobe({w:3500,h:2400,d:700,doors:'slide',count:2,leaves:2,mirror:'left'});
   assert.equal(model.count,2);assert.equal(doorCount(model),2);
   assert.equal(dim('',1,10,5),5);
+});
+
+test('corner sink occupies the reserved shared corner on either side',()=>{
+  for(const [side,position] of [['left',0],['right',100]] as const){
+    const config=normalizeKitchen({layout:'corner',cornerSide:side,positions:{sink:{run:0,position}}});
+    const {runs}=kitchenPlan(config);
+    assert.ok(runs[0].modules.some(m=>m.kind==='sink'&&m.corner));
+    assert.equal(runs[1].side,side);
+    assert.equal(Math.sign(runPose(config,runs[1],1).x),side==='left'?-1:1);
+  }
+});
+test('window exclusion, relocated switch and cabinet height affect the model data',()=>{
+  const config=normalizeKitchen({a:4400,towers:1,positions:{hob:{run:0,position:72},'tower-1':{run:0,position:0}},windowWidth:900,windowAt:72});
+  const run=kitchenPlan(config).runs[0];
+  const hob=run.modules.find(m=>m.kind==='hob');
+  assert.ok(hob&&overlapsKitchenWindow(config,run,hob));
+  const position=wallSwitchPosition(config,run);
+  assert.ok(position!==null&&position>-config.a/2+600);
+  assert.ok(kitchenCost({...config,upperHeight:950}).price>kitchenCost({...config,upperHeight:400}).price);
 });

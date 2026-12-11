@@ -18,10 +18,10 @@ export function selection<T extends Draft['mode']>(mode:T,draft:Draft){
   const estimate=mode==='kitchen'?kitchenCost(k):wardrobeCost(w);
   const title=mode==='kitchen'?'Кухня':'Шкаф';
   const plan=mode==='kitchen'?kitchenPlan(k):null;
-  const positions=plan?.runs.flatMap((run,i)=>run.modules.filter(m=>m.kind!=='cabinet'&&m.kind!=='blind'&&m.kind!=='tower').map(m=>fixtureName(m.kind as Fixture)+' · '+runName(i,run)+' · '+Math.round((m.start+m.width/2)/10)+' см от начала ряда'))??[];
+  const positions=plan?.runs.flatMap((run,i)=>run.modules.filter(m=>m.fixture).map(m=>fixtureName(m.fixture as Fixture)+' · '+runName(i,run)+' · '+Math.round((m.start+m.width/2)/10)+' см от начала ряда'))??[];
   const lines=mode==='kitchen'
     ? [layouts[k.layout],kitchenSize(k)+(k.approximate?' (приблизительно)':''),facade[k.material],tones[k.tone]+(k.upper?' / верх: '+tones[k.upper]:''),tops[k.top],k.noUpper?'Без верхних шкафов':k.ceiling?'Шкафы до потолка':'С верхними шкафами',
-      'Мойка '+(k.roundSink?'Ø ':'шириной ')+k.sinkWidth/10+' см'+(k.hood?' · вытяжка':''),...positions,
+      'Мойка '+(k.roundSink?'Ø ':'шириной ')+k.sinkWidth/10+' см'+(k.hood?' · '+(k.hoodStyle==='hidden'?'встроенная':'открытая')+' вытяжка':'')+(k.oven?' · духовка под плитой':''),...positions,
       'Ящиков: '+plan?.individualDrawers+' · розеток: '+k.outlets+(k.light?' · подсветка':''),
       ...[...(plan?.missing??[])].map(a=>'Требуется место: '+a)]
     : [wardrobeSize(w),facade[w.material],tones[w.tone],w.construction==='case'?'Корпусный':'Встроенный',(w.doors==='swing'?'Распашные двери: ':'Двери-купе: ')+doorCount(w),{none:'Без зеркала',left:'Зеркало слева',center:'Зеркало по центру',right:'Зеркало справа',all:'Зеркальные вставки на всех дверях'}[w.mirror],'Опоры '+w.supportHeight/10+' см'+(w.plinth?', с цоколем':''),'Зазор до потолка '+w.ceilingGap/10+' см',...w.bays.map((b,i)=>'Секция '+(i+1)+' — полки: '+b.shelves+', ящики: '+b.drawers+(b.drawers?' ('+{bottom:'внизу',middle:'посередине',top:'сверху'}[b.drawerPosition??'bottom']+')':'')+(b.rod?', штанга':'')+(b.loft?', антресоль':''))];

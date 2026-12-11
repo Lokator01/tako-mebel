@@ -3,13 +3,13 @@ import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
-import {kitchenPlan,runPose} from './pricing';
+import {kitchenPlan,overlapsKitchenWindow,runPose,upperCabinetHeight,wallSwitchPosition} from './pricing';
 import {opening} from './kitchen-layout';
 import type {Kitchen,KitchenModule,Tone} from './pricing';
 import {swatch} from './catalog';
 import type {SceneCommand} from './configurator';
 
-type Moving={id:string;group:T.Group;axis:'hinge'|'slide'|'lift';closed:number;open:number};
+type Moving={id:string;group:T.Group;axis:'hinge'|'slide'|'lift';fold?:T.Group;closed:number;open:number};
 type State={update:(k:Kitchen,wall:boolean)=>void;inside:(open:boolean)=>void;command:(c:SceneCommand)=>void;exportModel:()=>Promise<ArrayBuffer>;dispose:()=>void};
 const finishes:Record<Tone,string>={walnut:'#674a35',oak:'#b48959',light:'#cab291',smoked:'#605044',cashmere:'#b5a798',milk:'#e0d9c9',graphite:'#494844',olive:'#6f7054',gray:'#8e8175',mirror:'#d7d4ca'};
 const textureTones=new Set(['walnut','oak','light','smoked']);
@@ -17,7 +17,7 @@ const wooden=(tone:Tone)=>textureTones.has(tone);
 const tall=(kind:KitchenModule['kind'])=>kind==='tower'||kind==='fridge'||kind==='microwave';
 const topHeight=.037, base=.108;
 
-function buildStudio(host:HTMLDivElement, initial:Kitchen, fail:()=>void,toggleLight:()=>void):State {
+function buildStudio(host:HTMLDivElement, initial:Kitchen, fail:()=>void,toggleLight:()=>void,pickCabinet:(id:string)=>boolean):State {
   const canvas=document.createElement('canvas');
   const context=canvas.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'low-power'});
   if(!context)throw new Error('WebGL2 unavailable');
@@ -58,7 +58,8 @@ function buildStudio(host:HTMLDivElement, initial:Kitchen, fail:()=>void,toggleL
   const metal=material('#85817c',.35,.8),dark=material('#23211e',.67),glass=material('#201f1e',.22,.62);
   const seal=material('#393531',.78),linen=material('#8b8177',.76),bronze=material('#9b7655',.36,.62);
   const strip=material('#ffe0a2');strip.emissive.set('#ffd691');strip.emissiveIntensity=2.2;
-  const registered=[lower,upper,interior,counter,plaster,floorMat,grout,metal,dark,glass,seal,linen,bronze,strip,pane];
+  const steel=material('#a9aeb0',.29,.82);
+  const registered=[lower,upper,interior,counter,plaster,floorMat,grout,metal,dark,glass,seal,linen,bronze,strip,pane,steel];
   const floor=new T.Mesh(new T.PlaneGeometry(120,120),floorMat);
   floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
   const furniture=new T.Group();scene.add(furniture);
@@ -81,6 +82,7 @@ function buildStudio(host:HTMLDivElement, initial:Kitchen, fail:()=>void,toggleL
       if(Math.abs(before-target)<.0005)continue;
       const next=noMotion?target:T.MathUtils.damp(before,target,10,time);
       if(entry.axis==='slide')entry.group.position.z=next;else if(entry.axis==='lift')entry.group.rotation.x=next;else entry.group.rotation.y=next;
+      if(entry.fold)entry.fold.rotation.x=-next*1.72;
       animating=true;
     }
     const moved=controls.update();
@@ -134,7 +136,7 @@ function buildStudio(host:HTMLDivElement, initial:Kitchen, fail:()=>void,toggleL
     }
     const m=new T.Mesh(g,mat);
     if(!solid)m.rotation.x=Math.PI/2;
-    m.position.set(x,y,z);m.castShadow=true;parent.add(m);
+    m.position.set(x,y,z);m.castShadow=true;parent.add(m);return m;
   }
   function map(id:string){
     let t=textures.get(id);
@@ -155,7 +157,8 @@ function buildStudio(host:HTMLDivElement, initial:Kitchen, fail:()=>void,toggleL
       if(entry.axis==='hinge')entry.group.rotation.y=old?.group.rotation.y??target;
       else if(entry.axis==='lift')entry.group.rotation.x=old?.group.rotation.x??target;
       else entry.group.position.z=old?.group.position.z??target;
-      entry.group.userData.movable=entry.id;moving.push(entry);
+      if(entry.fold)entry.fold.rotation.x=-entry.group.rotation.x*1.72;
+      entry.group.name=entry.id;entry.group.userData.movable=entry.id;moving.push(entry);
     };
     furniture.clear();usedGeometry.clear();moving=[];
     const upperTone=config.upper||config.tone;
@@ -171,13 +174,13 @@ function buildStudio(host:HTMLDivElement, initial:Kitchen, fail:()=>void,toggleL
     const total=config.a/1000,wallHeight=config.height/1000;
     const standardHeight=config.workHeight/1000;
     const tallH=Math.min(wallHeight-.035,config.ceiling?wallHeight-.035:2.26);
-    const returnRight=config.layout==='corner'||config.layout==='u'||config.layout==='g';
-    const returnLeft=config.layout==='u'||config.layout==='g';
+    const returnRight=runs.some(run=>run.side==='right');
+    const returnLeft=runs.some(run=>run.side==='left');
     const poses=runs.map((run,i)=>runPose(config,run,i));
     const roomDepth=Math.max(.82,...poses.map((pose,i)=>(pose.z+(pose.angle?runs[i].length:runs[i].depth)/2)/1000));
     const actualDepth=config.roomDepth/1000;
     const boxBounds=Math.max(total,config.layout==='island'?config.islandLength/1000:0);
-    const newShape=[total,roomDepth,boxBounds,config.layout,wallHeight].join('/');
+    const newShape=[total,roomDepth,boxBounds,config.layout,config.cornerSide,wallHeight].join('/');
     const top=config.noUpper&&!runs.some(run=>run.modules.some(m=>tall(m.kind)))?standardHeight+.30:tallH;
     center=new T.Vector3(0,top*.47,roomDepth*.47);
     bounds=new T.Box3(new T.Vector3(-boxBounds/2-.07,.01,-.02),new T.Vector3(boxBounds/2+.07,top,roomDepth+.05));
@@ -194,7 +197,8 @@ function buildStudio(host:HTMLDivElement, initial:Kitchen, fail:()=>void,toggleL
         box(furniture,wx,sill,0,ww+.10,.044,.18,counter);
       }else wallPiece(-total/2,total/2,0,wallHeight);
       const sideHeight=(i:number,pos:number)=>{
-        const depth=i===1?Math.max(actualDepth,config.b/1000):Math.max(actualDepth,config.c/1000);
+        const side=runs.find(run=>run.side===(i===1?'right':'left'));
+        const depth=Math.max(actualDepth,side?(side.length+600)/1000:0);
         box(furniture,pos*(total/2+.055),.29*wallHeight,depth/2,.11,wallHeight*.58,depth,plaster,0);
       };
       if(returnRight||returnLeft||config.doorWidth){sideHeight(1,1);sideHeight(2,-1);}
@@ -221,15 +225,24 @@ function buildStudio(host:HTMLDivElement, initial:Kitchen, fail:()=>void,toggleL
       group.position.set(pose.x/1000,0,pose.z/1000);
       group.rotation.y=-pose.angle*Math.PI/180;
       const front=depth/2+.012;
-      const stripLight=config.light&&config.switchOn&&!run.island&&!run.peninsula;
-      function door(id:string,x:number,cy:number,sz:number,h:number,mat:T.Material=lower,z:number=front,options:{lift?:boolean;safe?:boolean;reverse?:boolean}={}){
+      const stripLight=config.light&&config.switchOn&&!run.island;
+      let lit=false;
+      function door(id:string,x:number,cy:number,sz:number,h:number,mat:T.Material=lower,z:number=front,options:{lift?:boolean;fold?:boolean;safe?:boolean;reverse?:boolean}={}){
         if(sz<.15||h<.08)return;
         const pivot=new T.Group();group.add(pivot);
-        const lift=options.lift===true,sign=options.reverse?-1:1;
+        const fold=options.fold===true&&h>=.32,lift=fold||options.lift===true,sign=options.reverse?-1:1;
         pivot.position.set(lift?x:x-sign*sz/2,lift?cy+h/2:cy,z);
-        box(pivot,lift?0:sign*sz/2,lift?-h/2:0,0,sz-.004,h,.019,mat);
-        box(pivot,lift?0:sign*(sz-.040),lift?-h+.037:h>.5?-.14:0,.018,lift?.113:.014,lift?.013:h>.5?.14:.067,.014,bronze);
-        drawer({id,group:pivot,axis:lift?'lift':'hinge',closed:0,open:lift?-1.40:-sign*(options.safe?.53:1.30)});
+        let hinge:T.Group|undefined;
+        if(fold){
+          box(pivot,0,-h/4,0,sz-.004,h/2-.003,.019,mat);
+          hinge=new T.Group();hinge.position.y=-h/2;pivot.add(hinge);
+          box(hinge,0,-h/4,0,sz-.004,h/2-.003,.019,mat);
+          box(hinge,0,-h/2+.039,.020,.11,.013,.014,bronze);
+        }else{
+          box(pivot,lift?0:sign*sz/2,lift?-h/2:0,0,sz-.004,h,.019,mat);
+          box(pivot,lift?0:sign*(sz-.040),lift?-h+.037:h>.5?-.14:0,.018,lift?.113:.014,lift?.013:h>.5?.14:.067,.014,bronze);
+        }
+        drawer({id,group:pivot,axis:lift?'lift':'hinge',fold:hinge,closed:0,open:fold?-1.57:lift?-1.40:-sign*(options.safe?.49:1.28)});
       }
       function worktop(x:number,w:number){
         box(group,x,standardHeight+topHeight/2,0,w-.002,topHeight,depth+.029,counter,.004);
@@ -265,23 +278,31 @@ function buildStudio(host:HTMLDivElement, initial:Kitchen, fail:()=>void,toggleL
         slabEnd=boundary;
       }
       if(slabEnd>slabStart)worktop((slabStart+slabEnd)/2,slabEnd-slabStart);
-      function carcass(x:number,w:number,h:number,bottom:number,d:number,z:number,shelves:number){
+      function carcass(x:number,w:number,h:number,bottom:number,d:number,z:number,shelves:number,cutout=false){
         if(w<.035)return;
         for(const xSide of [-1,1])box(group,x+xSide*(w/2-.009),bottom+h/2,z,.018,h,d,interior);
-        box(group,x,bottom+h-.009,z,w-.035,.018,d,interior);
+        if(!cutout)box(group,x,bottom+h-.009,z,w-.035,.018,d,interior);
         box(group,x,bottom+.009,z,w-.035,.018,d,interior);
         box(group,x,bottom+h/2,z-d/2+.007,w-.035,h-.037,.012,interior);
         for(let i=1;i<=shelves;i++)box(group,x,bottom+h*i/(shelves+1),z,w-.035,.015,d-.036,interior);
       }
       run.modules.forEach((module,i)=>{
-        const w=module.width/1000,x=(module.start-run.length/2)/1000+w/2,id=module.id??(r+':'+module.kind+':'+i);
+        const w=module.width/1000,x=(module.start-run.length/2)/1000+w/2,id=module.id??module.fixture??(r+':'+module.kind+':'+i);
         const nearStart=module.start<720,nearEnd=run.length-module.start-module.width<720;
-        const safe=(r===0&&((returnLeft&&nearStart)||(returnRight&&nearEnd)))||(r===1&&(nearStart||config.layout==='g'&&nearEnd))||(r===2&&nearEnd)||(run.peninsula&&nearEnd);
-        const reverse=(r===0&&returnLeft&&nearStart)||(r===1&&nearStart)||(run.peninsula&&nearStart);
+        const safe=(r===0&&((returnLeft&&nearStart)||(returnRight&&nearEnd)))||(run.side==='right'&&nearStart)||(run.side==='left'&&nearEnd);
+        const reverse=(r===0&&returnLeft&&nearStart)||(run.side==='right'&&nearStart);
         const guard={safe,reverse};
         if(module.kind==='blind'){
+          carcass(x,w,standardHeight-base,base,depth,0,module.corner?1:0);
           box(group,x,(base+standardHeight)/2,front,w-.003,standardHeight-base,.018,lower);
           box(group,x,base/2,front-.05,w,base,.024,dark);
+          if(module.corner&&!config.noUpper&&!overlapsKitchenWindow(config,run,module)&&w>=.42){
+            const h=upperCabinetHeight(config)/1000,y=standardHeight+.63;
+            if(h>=.25){
+              carcass(x,w,h,y,.34,-depth/2+.17,1);
+              door(id+':corner-upper',x,y+h/2,w,h-.007,upper,-depth/2+.352,{fold:true,safe:true});
+            }
+          }
           return;
         }
         if(tall(module.kind)){
@@ -312,15 +333,26 @@ function buildStudio(host:HTMLDivElement, initial:Kitchen, fail:()=>void,toggleL
           box(group,x,base+h-.05,z,w-.024,.10,.025,metal);
           box(group,x,base+h*.55,z,w-.026,h-.109,.020,module.kind==='washer'?metal:lower);
           if(module.kind==='washer'){
-            ring(group,x,.50,z+.016,.174,.02,seal);ring(group,x,.50,z+.016,.145,.013,metal);
+            const rim=ring(group,x,.50,z+.028,.174,.018,seal);rim.rotation.x=0;rim.name='washer-door-rim';
+            ring(group,x,.50,z+.038,.147,.011,steel).rotation.x=0;
             const key='washer-window';usedGeometry.add(key);let g=geometry.get(key);
             if(!g){g=new T.CircleGeometry(.144,36);geometry.set(key,g);}
             const glassDoor=new T.Mesh(g,glass);glassDoor.position.set(x,.5,z+.02);group.add(glassDoor);
-            ring(group,x+w*.31,.81,z+.018,.025,.01,dark,true);
+            ring(group,x+w*.31,base+h-.05,z+.024,.025,.014,dark,true).rotation.x=Math.PI/2;
           }else box(group,x,.78,z+.022,w*.45,.018,.021,bronze);
+        }else if(module.kind==='hob'&&config.oven){
+          const h=standardHeight-base-.014,y=base+h/2;
+          box(group,x,y,0,w-.025,h,depth-.037,dark);
+          const pivot=new T.Group();group.add(pivot);pivot.position.set(x,base+.029,front+.017);
+          box(pivot,0,h*.39,0,w-.036,h*.76,.031,dark);
+          box(pivot,0,h*.39,.019,w*.77,h*.51,.012,glass);
+          box(pivot,0,h*.70,.036,w*.76,.018,.019,steel);
+          box(group,x,base+h-.055,front+.025,w-.042,.093,.027,metal);
+          for(const d of [-.18,.18])ring(group,x+d,base+h-.053,front+.047,.028,.018,dark,true).rotation.x=Math.PI/2;
+          drawer({id:id+':oven',group:pivot,axis:'lift',closed:0,open:safe?1.03:1.49});
         }else if(w>.20){
           const h=standardHeight-base;
-          carcass(x,w,h,base,depth,0,module.kind==='sink'?0:module.shelves?2:1);
+          carcass(x,w,h,base,depth,0,module.kind==='sink'||module.drawers?0:module.detail?.shelves??(module.shelves?2:1),module.kind==='sink');
           if(module.drawers){
             const count=module.detail?.count??3;
             const hDrawer=Math.min(module.detail?module.detail.face/1000:Infinity,(h-.012)/count);
@@ -336,6 +368,8 @@ function buildStudio(host:HTMLDivElement, initial:Kitchen, fail:()=>void,toggleL
             const remaining=h-count*hDrawer;
             if(remaining>.085)door(id+':base',x,base+count*hDrawer+remaining/2,w,remaining-.008,lower,front,guard);
             else if(remaining>.01)box(group,x,base+count*hDrawer+remaining/2,front,w-.004,remaining-.004,.019,lower);
+          }else if(module.corner){
+            box(group,x,(base+standardHeight)/2,front,w-.004,h-.009,.018,lower);
           }else if(w>.65){
             door(id+':base-l',x-w/4,(base+standardHeight)/2,w/2,h-.008,lower,front,{safe});
             door(id+':base-r',x+w/4,(base+standardHeight)/2,w/2,h-.008,lower,front,{safe,reverse:true});
@@ -355,20 +389,39 @@ function buildStudio(host:HTMLDivElement, initial:Kitchen, fail:()=>void,toggleL
             }
             const cut=new T.Mesh(g,counter);cut.position.set(x,standardHeight,0);cut.rotation.x=-Math.PI/2;cut.castShadow=true;cut.receiveShadow=true;group.add(cut);
             ring(group,x,standardHeight+.037,0,radius+.005,.012,metal);
-            ring(group,x,standardHeight-.105,0,radius*.79,.025,metal,true);
-            for(let level=0;level<5;level++)ring(group,x,standardHeight-.084+level*.022,0,radius*(.82+level*.035),.016,metal);
+            const bowlKey='round-bowl/'+radius;usedGeometry.add(bowlKey);
+            let bowl=geometry.get(bowlKey);
+            if(!bowl){bowl=new T.LatheGeometry([new T.Vector2(0,-.183),new T.Vector2(radius*.76,-.182),new T.Vector2(radius*.86,-.162),new T.Vector2(radius*.94,-.028),new T.Vector2(radius,.037)],32);geometry.set(bowlKey,bowl);}
+            const interiorSteel=steel;interiorSteel.side=T.DoubleSide;
+            const sinkBowl=new T.Mesh(bowl,interiorSteel);sinkBowl.position.set(x,standardHeight,0);sinkBowl.name='sink-bowl';group.add(sinkBowl);
           }else{
             box(group,x-w/2+rim/2,standardHeight+.019,0,rim,.038,depth+.029,counter);
             box(group,x+w/2-rim/2,standardHeight+.019,0,rim,.038,depth+.029,counter);
             for(const direction of [-1,1])box(group,x,standardHeight+.019,direction*(depth+long)/4,basin,.038,(depth-long)/2+.014,counter);
-            box(group,x,standardHeight-.11,0,basin,.024,long,metal);
+            const bowlBottom=box(group,x,standardHeight-.192,0,basin,.020,long,steel,.008);if(bowlBottom)bowlBottom.name='sink-bowl';
             for(const sign of [-1,1]){
-              box(group,x+sign*basin/2,standardHeight-.043,0,.016,.133,long,metal);
-              box(group,x,standardHeight-.043,sign*long/2,basin,.133,.016,metal);
+              box(group,x+sign*basin/2,standardHeight-.078,0,.014,.225,long,steel,.006);
+              box(group,x,standardHeight-.078,sign*long/2,basin,.225,.014,steel,.006);
             }
           }
-          box(group,x,standardHeight+.12,-depth*.41,.026,.23,.027,bronze,.008);
-          box(group,x,standardHeight+.222,-depth*.30,.024,.027,.169,bronze,.006);
+          const drainY=standardHeight-(config.roundSink?.178:.179);
+          ring(group,x,drainY,0,.037,.008,dark,true);
+          ring(group,x,drainY+.005,0,.032,.005,steel).name='sink-drain';
+          for(let slot=0;slot<6;slot++){
+            const angle=slot*Math.PI/3;
+            ring(group,x+Math.cos(angle)*.017,drainY+.006,Math.sin(angle)*.017,.0028,.001,steel,true);
+          }
+          const faucetDepth=-depth*.405;
+          ring(group,x,standardHeight+.046,faucetDepth,.027,.018,steel,true);
+          const key='tap-arched';usedGeometry.add(key);
+          let tapGeometry=geometry.get(key);
+          if(!tapGeometry){
+            const arc=new T.CatmullRomCurve3([new T.Vector3(0,0,0),new T.Vector3(0,.19,0),new T.Vector3(0,.295,.042),new T.Vector3(0,.29,.156),new T.Vector3(0,.219,.205)]);
+            tapGeometry=new T.TubeGeometry(arc,22,.011,8,false);geometry.set(key,tapGeometry);
+          }
+          const tap=new T.Mesh(tapGeometry,steel);tap.position.set(x,standardHeight+.044,faucetDepth);tap.name='sink-faucet';group.add(tap);
+          ring(group,x+.077,standardHeight+.055,faucetDepth,.017,.031,steel,true);
+          box(group,x+.077,standardHeight+.091,faucetDepth+.009,.012,.058,.013,steel);
         }
         if(module.kind==='hob'){
           const z=depth*.02;
@@ -382,8 +435,8 @@ function buildStudio(host:HTMLDivElement, initial:Kitchen, fail:()=>void,toggleL
           }
           for(let n=0;n<4;n++)ring(group,x-.105+n*.07,standardHeight+topHeight+.024,depth*.37,.011,.014,metal,true);
         }
-        if(!run.island&&!run.peninsula&&config.splash)box(group,x,standardHeight+.21,-depth/2+.009,w-.001,.39,.025,counter,0);
-        if(run.island||run.peninsula){
+        if(!run.island&&config.splash)box(group,x,standardHeight+.21,-depth/2+.009,w-.001,.39,.025,counter,0);
+        if(run.island){
           box(group,x,(base+standardHeight)/2,-front,w-.004,standardHeight-base,.021,lower);
           if(module.kind==='hob'&&config.hood){
             const hoodY=standardHeight+.77;
@@ -393,26 +446,35 @@ function buildStudio(host:HTMLDivElement, initial:Kitchen, fail:()=>void,toggleL
           }
           return;
         }
-        const upperBottom=standardHeight+.63,upperTop=Math.min(wallHeight-.035,config.ceiling?wallHeight-.035:upperBottom+config.upperHeight/1000);
+        const upperBottom=standardHeight+.63,upperTop=upperBottom+upperCabinetHeight(config)/1000;
         const upperDepth=.347,upperZ=-depth/2+upperDepth/2;
+        const blocked=overlapsKitchenWindow(config,run,module);
+        if(blocked)return;
+        const h=upperTop-upperBottom,flapZ=upperZ+upperDepth/2+.012;
         if(module.kind==='hob'&&config.hood){
-          const hoodY=standardHeight+.74;
-          box(group,x,hoodY,upperZ+.04,w-.024,.105,.385,metal,.008);
-          box(group,x,(hoodY+upperTop)/2,upperZ-.043,.253,upperTop-hoodY,.242,metal,.007);
-          box(group,x,hoodY-.057,upperZ+.15,w*.57,.010,.025,config.switchOn?strip:linen);
+          const hidden=config.hoodStyle==='hidden'&&!config.noUpper&&h>=.25;
+          const hoodY=hidden?upperBottom+.047:standardHeight+.74;
+          const hood=box(group,x,hoodY,upperZ+.04,w-.024,.090,.385,metal,.008);
+          if(hood)hood.name=hidden?'hood-in-cabinet':'hood-open';
+          const pipe=ring(group,x,(hoodY+Math.max(upperTop,hoodY+.22))/2,upperZ-.021,.101,Math.max(.22,upperTop-hoodY),steel,true);pipe.name='hood-duct';
+          box(group,x,hoodY-.049,upperZ+.15,w*.57,.010,.025,config.switchOn?strip:linen);
+          if(hidden){
+            for(const side of [-1,1])box(group,x+side*(w/2-.010),upperBottom+h/2,upperZ,.019,h,upperDepth,interior);
+            box(group,x,upperTop-.010,upperZ,w-.035,.019,upperDepth,interior);
+            door(id+':hood',x,upperBottom+h/2,w,h-.006,upper,flapZ,{...guard,lift:safe,fold:safe&&h>=.4});
+          }
           return;
         }
-        const wnd=opening(config.windowWidth,config.windowAt,config.a);
-        const blocked=r===0&&wnd.width>0&&Math.abs(x*1000-wnd.x)<(wnd.width+w*1000)/2+20;
-        if(config.noUpper||upperTop-upperBottom<.25||w<.24||blocked||module.detail?.flap==='none')return;
-        carcass(x,w,upperTop-upperBottom,upperBottom,upperDepth,upperZ,2);
-        const lift=module.detail?.flap==='lift'||(safe&&upperTop<wallHeight-.12);
-        const flapY=(upperBottom+upperTop)/2,flapZ=upperZ+upperDepth/2+.012;
-        if(safe&&!lift&&w>.43){
-          door(id+':upper-a',x-w/4,flapY,w/2,upperTop-upperBottom-.006,upper,flapZ,{safe:true,reverse:true});
-          door(id+':upper-b',x+w/4,flapY,w/2,upperTop-upperBottom-.006,upper,flapZ,{safe:true});
-        }else door(id+':upper',x,flapY,w,upperTop-upperBottom-.006,upper,flapZ,{...guard,lift});
+        if(config.noUpper||h<.25||w<.24||module.detail?.flap==='none')return;
+        carcass(x,w,h,upperBottom,upperDepth,upperZ,module.detail?.upperShelves??2);
+        const fold=module.detail?.flap==='fold',lift=module.detail?.flap==='lift'||(safe&&upperTop<wallHeight-.12);
+        const flapY=(upperBottom+upperTop)/2;
+        if(safe&&!lift&&!fold&&w>.43){
+          door(id+':upper-a',x-w/4,flapY,w/2,h-.006,upper,flapZ,{safe:true,reverse:true});
+          door(id+':upper-b',x+w/4,flapY,w/2,h-.006,upper,flapZ,{safe:true});
+        }else door(id+':upper',x,flapY,w,h-.006,upper,flapZ,{...guard,lift,fold});
         if(stripLight){
+          lit=true;
           box(group,x,upperBottom-.010,upperZ+upperDepth*.25,w-.06,.010,.020,strip);
           if(i%2===0){const led=new T.PointLight('#ffd29e',1.7,.92,2);led.position.set(x,upperBottom-.067,upperZ+.11);group.add(led);}
         }
@@ -421,25 +483,32 @@ function buildStudio(host:HTMLDivElement, initial:Kitchen, fail:()=>void,toggleL
         for(const x of [-runLength/2+.009,runLength/2-.009])box(group,x,(base+standardHeight)/2,0,.018,standardHeight-base,depth,lower);
         if(config.popSocket)popSocket(standardHeight+topHeight);
       }
-      if(stripLight&&config.noUpper){
-        box(group,0,standardHeight+.50,-depth/2+.05,runLength-.045,.014,.028,strip);
-        const led=new T.PointLight('#ffd29e',2.2,1.25,2);led.position.set(0,standardHeight+.46,-depth/2+.13);group.add(led);
+      if(stripLight&&!lit){
+        const free=run.modules.find(m=>m.width>=240&&!tall(m.kind)&&m.kind!=='blind'&&!overlapsKitchenWindow(config,run,m));
+        if(free){
+          const x=(free.start+free.width/2-run.length/2)/1000;
+          box(group,x,standardHeight+.50,-depth/2+.05,free.width/1000-.045,.017,.036,strip);
+          const led=new T.PointLight('#ffd29e',2.6,1.3,2);led.position.set(x,standardHeight+.46,-depth/2+.13);group.add(led);
+        }
       }
     });
-    for(const [key,g] of geometry)if(!usedGeometry.has(key)){g.dispose();geometry.delete(key);}
     if(wall&&(config.outlets||config.light)){
-      const y=standardHeight+.19,x=total*(config.socketAt/100-.5);
-      const addSocket=(left:number,kind:'socket'|'switch')=>{
-        box(furniture,left,y,.013,.072,.077,.022,linen,.005);
+      const x=total*(config.socketAt/100-.5);
+      const addSocket=(left:number,kind:'socket'|'switch',y=standardHeight+.19,z=.013)=>{
+        const plate=box(furniture,left,y,z,.072,.077,.022,linen,.005);
         if(kind==='switch'){
-          const rocker=box(furniture,left,y,.027,.039,.045,.009,config.switchOn?bronze:dark);
-          if(rocker)rocker.userData.switch=true;
-        }
-        else for(const offset of [-.013,.013])box(furniture,left+offset,y,.028,.009,.017,.007,dark);
+          const rocker=box(furniture,left,y,z+.014,.039,.045,.009,config.switchOn?bronze:dark);
+          for(const part of [plate,rocker])if(part){part.name='worktop-light-switch';part.userData.switch=true;}
+        }else for(const offset of [-.013,.013])box(furniture,left+offset,y,z+.015,.009,.017,.007,dark);
       };
       for(let i=0;i<config.outlets;i++)addSocket(T.MathUtils.clamp(x+(i-(config.outlets-1)/2)*.092,-total/2+.05,total/2-.05),'socket');
-      if(config.light)addSocket(-total/2+.095,'switch');
+      const available=wallSwitchPosition(config,runs[0]);
+      if(config.light){
+        if(available!==null)addSocket(available/1000,'switch');
+        else addSocket(-total/2+.095,'switch',.57,.637);
+      }
     }
+    for(const [key,g] of geometry)if(!usedGeometry.has(key)){g.dispose();geometry.delete(key);}
     if(previousShape!==newShape){const first=!previousShape;previousShape=newShape;frameCamera(first);}
     draw();
   }
@@ -454,8 +523,8 @@ function buildStudio(host:HTMLDivElement, initial:Kitchen, fail:()=>void,toggleL
     ray.setFromCamera(point,camera);
     const hit=ray.intersectObject(furniture,true).find(({object})=>object.visible);
     if(hit?.object.userData.switch){toggleLight();return;}
-    const id=hit?.object.parent?.userData.movable;
-    if(typeof id==='string'){if(toggled.has(id))toggled.delete(id);else toggled.add(id);draw();}
+    const id=hit?.object.parent?.userData.movable??hit?.object.parent?.parent?.userData.movable;
+    if(typeof id==='string'){const match=id.match(/^\d+:\d+/);if(match&&pickCabinet(match[0]))return;if(toggled.has(id))toggled.delete(id);else toggled.add(id);draw();}
   };
   function zoom(factor:number){
     const offset=camera.position.clone().sub(controls.target);
@@ -489,23 +558,25 @@ function buildStudio(host:HTMLDivElement, initial:Kitchen, fail:()=>void,toggleL
     floor.geometry.dispose();environment.dispose();sun.shadow.dispose();renderer.dispose();renderer.forceContextLoss();canvas.remove();
   }};
 }
-export default function KitchenScene({config,wall,inside,command,onFailure,onExport,onLight}:{config:Kitchen;wall:boolean;inside:boolean;command:SceneCommand|null;onFailure:()=>void;onExport:(result:ArrayBuffer|null)=>void;onLight:()=>void}){
+export default function KitchenScene({config,wall,inside,command,onFailure,onExport,onLight,onCabinet}:{config:Kitchen;wall:boolean;inside:boolean;command:SceneCommand|null;onFailure:()=>void;onExport:(result:ArrayBuffer|null)=>void;onLight:()=>void;onCabinet:(id:string)=>boolean}){
   const host=useRef<HTMLDivElement>(null), state=useRef<State|null>(null), initial=useRef(config), failure=useRef(onFailure);
   failure.current=onFailure;
   const toggleLight=useRef(onLight);toggleLight.current=onLight;
+  const cabinet=useRef(onCabinet);cabinet.current=onCabinet;
   useEffect(()=>{
     if(!host.current)return;
     if(!window.WebGL2RenderingContext){failure.current();return;}
-    try {state.current=buildStudio(host.current,initial.current,()=>failure.current(),()=>toggleLight.current());}catch{failure.current();}
+    try {state.current=buildStudio(host.current,initial.current,()=>failure.current(),()=>toggleLight.current(),id=>cabinet.current(id));}catch{failure.current();}
     return ()=>{state.current?.dispose();state.current=null;};
   },[]);
-  useEffect(()=>{const frame=requestAnimationFrame(()=>state.current?.update(config,wall));return ()=>cancelAnimationFrame(frame);},[config,wall]);
+  useEffect(()=>{const timer=window.setTimeout(()=>state.current?.update(config,wall),65);return ()=>clearTimeout(timer);},[config,wall]);
   useEffect(()=>state.current?.inside(inside),[inside]);
   const exported=useRef(onExport);exported.current=onExport;
   useEffect(()=>{
     if(!command)return;
     if(command.kind==='export'){
       if(!state.current){exported.current(null);return;}
+      state.current.update(config,wall);
       void state.current.exportModel().then(result=>exported.current(result),()=>exported.current(null));
     }else state.current?.command(command);
   },[command]);

@@ -1,4 +1,4 @@
-import {kitchenCost,kitchenPlan,normalizeKitchen,islandPosition} from './pricing.ts';
+import {kitchenCost,kitchenPlan,normalizeKitchen,islandPosition,overlapsKitchenWindow,wallOpening} from './pricing.ts';
 import type {Kitchen} from './pricing.ts';
 export const estimateSources=[
   {label:'Суворин Мебель · состав и диапазоны цен',url:'https://suvorinmebel.ru/blog/iz-chego-skladyvaetsya-stoimost-kuhni-na-zakaz'},
@@ -16,10 +16,9 @@ export function fitNotes(k:Kitchen){
     const p=islandPosition(k);
     if(k.islandLength>k.a-1300||p.z+k.islandDepth/2+650>k.roomDepth)result.push('Проверьте проходы вокруг острова. Можно убрать остров или уточнить размеры комнаты.');
   }
-  if(k.layout==='u'||k.layout==='g'){
+  if(k.layout==='u'){
     if(k.a<2200)result.push('Между боковыми рядами мало места. Попробуйте прямую или угловую планировку.');
     if(Math.max(k.b,k.c)>k.roomDepth)result.push('Боковой ряд длиннее помещения.');
-    if(k.layout==='g'&&k.b<1650)result.push('Для полуострова нужно больше длины правой стороны.');
   }else if(k.layout==='corner'&&k.b>k.roomDepth)result.push('Правая сторона длиннее помещения.');
   return result;
 }
@@ -34,15 +33,12 @@ export function budgetOption(k:Kitchen,budget:number){
     normalizeKitchen({...k,top:'hpl',ceiling:false,material:'ldsp',hardware:false,towers:0,splash:false}),
     normalizeKitchen({...k,top:'hpl',ceiling:false,material:'ldsp',hardware:false,towers:0,splash:false,noUpper:true}),
   ];
-  const entries=candidates.map(config=>({config,estimate:kitchenCost(config),changed:true as const}));
-  return entries.find(entry=>entry.estimate.max<=budget)??entries.at(-1)!;
+  const entries=candidates.map(config=>({config,estimate:kitchenCost(config),changed:true as const})).filter(entry=>entry.estimate.max<current.max);
+  return entries.find(entry=>entry.estimate.max<=budget)??entries.sort((a,b)=>a.estimate.max-b.estimate.max)[0]??{config:k,estimate:current,changed:false as const};
 }
-export function opening(width:number,position:number,span:number){
-  const actual=Math.min(width,Math.max(span-240,0));
-  const x=Math.max(-span/2+actual/2+100,Math.min(span/2-actual/2-100,span*(position/100-.5)));
-  return {x,width:actual};
-}
+export const opening=wallOpening;
 export function kitchenSummary(k:Kitchen){
   const plan=kitchenPlan(k);
-  return {plan,notes:[...fitNotes(k),...plan.missing.map(item=>'Не помещается: '+item)]};
+  const hoodBlocked=k.hood&&plan.runs.some(run=>run.modules.some(module=>module.kind==='hob'&&overlapsKitchenWindow(k,run,module)));
+  return {plan,notes:[...fitNotes(k),...plan.missing.map(item=>'Не помещается: '+item),...(hoodBlocked?['Окно пересекает место под вытяжку. Переставьте плиту или сдвиньте окно.']:[])]};
 }

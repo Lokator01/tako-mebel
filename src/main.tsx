@@ -10,7 +10,7 @@ import {LeadForm,Privacy} from './lead-form';
 import {Modal,Price} from './ui';
 import {readDraft,saveDraft,selection,shareLink,copy} from './draft';
 import type {Draft} from './draft';
-import {kitchenDefault,wardrobeDefault,normalizeKitchen,money} from './pricing';
+import {kitchenDefault,wardrobeDefault,money} from './pricing';
 import type {Kitchen} from './pricing';
 import './style.css';
 import './tako.css';
@@ -31,13 +31,6 @@ function App(){
   const close=()=>setDialog(null);
   const setKitchen=(k:Kitchen)=>setDraft(d=>({...d,kitchen:k}));
   const changeMode=(m:Draft['mode'])=>{setDraft(d=>({...d,mode:m}));setStep(0);setView('outside');setEditing(false);};
-  function showExample(project:Case){
-    const config=project.id==='veneer'?{layout:'island' as const,a:3800,roomDepth:3650,islandLength:1800,material:'veneer' as const,tone:'graphite' as const,upper:'graphite' as const,body:'oak' as const,top:'compact' as const,splash:true}:{
-      layout:'corner' as const,tone:'milk' as const,upper:'cashmere' as const,body:'cashmere' as const,splash:true};
-    setDraft(d=>({...d,mode:'kitchen',kitchen:normalizeKitchen({...kitchenDefault,...config}),origin:{...d.origin,kitchen:project.id}}));
-    setItem(null);history.pushState(null,'','#constructor');
-    requestAnimationFrame(()=>document.getElementById('constructor')?.scrollIntoView());
-  }
   async function copyText(value:string,message:string){
     try{await copy(value);setToast(message);}catch{setToast('Буфер обмена недоступен.');}
   }
@@ -55,7 +48,7 @@ function App(){
           <Price estimate={chosen.estimate} onSend={submit} onShare={share} onCopy={()=>void copyText(chosen.description,'Параметры скопированы')} onReset={reset}/>
         </div></div>}
       </div></section><TakoProcess/></main><TakoFooter onPrivacy={()=>setDialog('privacy')}/>
-    {item&&<Modal title={item.title} onClose={()=>setItem(null)} wide><TakoCaseDetail key={item.id} item={item} onModel={()=>showExample(item)}/></Modal>}
+    {item&&<Modal title={item.title} onClose={()=>setItem(null)} wide><TakoCaseDetail key={item.id} item={item}/></Modal>}
     {dialog==='lead'&&<Modal title="Отправить проект" onClose={close}><LeadForm seed={{description:chosen.description,project:chosen,projectUrl:link(),budget:budget&&mode==='kitchen'?money(budget):undefined}} onPrivacy={()=>setConsent(true)}/></Modal>}
     {dialog==='privacy'&&<Modal title="Обработка персональных данных" onClose={close}><Privacy/></Modal>}
     {consent&&<Modal title="Обработка персональных данных" onClose={()=>setConsent(false)}><Privacy/></Modal>}

@@ -16,25 +16,25 @@ export function TakoHero(){
   const [image,setImage]=useState('veneer-2');
   return <section className="hero tako-hero" id="home"><div className="tako-hero-photo"><img className="hero-image" src={photo(image)} alt="Кухня TAKO с фасадами из дубового шпона и матовым графитом" fetchPriority="high"/></div><div className="hero-shade"/><div className="container hero-content">
     <p className="eyebrow hero-label"><span/>Бийск · корпусная мебель на заказ</p><h1>Мебель на заказ в Бийске <em>от 3D‑проекта до монтажа</em></h1>
-    <p>Посмотрите, как будет устроена ваша мебель, ещё до изготовления. Обсудим планировку, наполнение и материалы, затем изготовим и установим.</p>
-    <div className="actions"><a className="btn solid" href={tel}><Phone size={16}/>Обсудить проект</a><a className="btn outline" href="#projects">Посмотреть работы</a></div>
-    <a className="hero-builder" href="#constructor"><Box size={17}/>Сделать 3D‑модель кухни</a>
+    <p>Посмотрите, как будет устроена ваша мебель, ещё до изготовления. Соберите свою кухню в 3D. В TAKO проверят эскиз, согласуют детали, изготовят и установят мебель.</p>
+    <div className="actions"><a className="btn solid" href="#constructor"><Box size={17}/>Сделать 3D‑модель кухни</a><a className="btn outline" href="#projects">Посмотреть работы</a></div>
+    <a className="hero-builder" href={tel}><Phone size={16}/>Обсудить проект</a>
     </div><div className="container tako-hero-views" aria-label="Фотографии кухни">{[['veneer-2','Общий вид'],['veneer-4','Шпон'],['veneer-3','Столешница']].map(([id,label])=><button key={id} onClick={()=>setImage(id)} aria-pressed={id===image}>{label}</button>)}</div></section>;
 }
 export function TakoProjects({onCase}:{onCase:(item:Case)=>void}){
-  return <section className="section container" id="projects"><div className="heading"><div><p className="eyebrow">Портфолио TAKO</p><h2>Работы в интерьере</h2></div><a className="btn quiet" href={socials.telegram} target="_blank" rel="noreferrer">Смотреть проекты в Telegram</a></div>
+  return <section className="section container" id="projects"><div className="heading"><div><p className="eyebrow">Портфолио TAKO</p><h2>Работы в интерьере</h2></div><p>Готовые кухни и детали мебели. Откройте карточку, чтобы рассмотреть фотографии.</p></div>
     <div className="tako-cases">{cases.map(item=><button className="tako-case image-hover" key={item.id} onClick={()=>onCase(item)}><span className="tako-case-photo"><img src={photo(item.cover)} alt={item.title} loading="lazy"/></span><span className="tako-case-meta"><span><span className="eyebrow">{item.type}</span><strong>{item.title}</strong></span><ArrowUpRight size={20}/></span></button>)}</div>
-    <div className="tako-work-list">{otherWork.map(item=><a key={item.url} href={item.url} rel="noreferrer" target="_blank"><span>{item.title}<small>{item.type}</small></span><ArrowUpRight size={16}/></a>)}</div>
+    <p className="eyebrow video-heading">Ещё работы в видео</p><div className="tako-work-list">{otherWork.map(item=><a key={item.url} href={item.url} rel="noreferrer" target="_blank"><span>{item.title}<small>{item.type}</small></span><ArrowUpRight size={16}/></a>)}</div>
   </section>;
 }
-export function TakoCaseDetail({item,onModel}:{item:Case;onModel:()=>void}){
+export function TakoCaseDetail({item}:{item:Case}){
   const [selected,setSelected]=useState(item.cover);
-  return <div className="project-detail"><div className="project-pictures"><img src={photo(selected)} alt={item.title}/><div className="tako-thumbs" aria-label="Фотографии проекта">{item.photos.map((id,i)=><button key={id} aria-label={'Фото '+(i+1)} aria-pressed={id===selected} onClick={()=>setSelected(id)}><img alt="" src={photo(id)}/></button>)}</div></div><div><p className="eyebrow">{item.type}</p><h2>{item.title}</h2><p>{item.summary}</p><div className="actions"><button className="btn solid" onClick={onModel}>Открыть пример в 3D</button>{item.video&&<a href={item.video} target="_blank" rel="noreferrer" className="btn outline"><Play size={16}/>Видео</a>}<a className="btn quiet" href={item.url} target="_blank" rel="noreferrer">Публикация TAKO</a></div><p className="fine case-note">Пример в конструкторе передаёт сочетание цветов. Размеры и планировку можно изменить.</p></div></div>;
+  return <div className="project-detail"><div className="project-pictures"><img src={photo(selected)} alt={item.title}/><div className="tako-thumbs" aria-label="Фотографии проекта">{item.photos.map((id,i)=><button key={id} aria-label={'Фото '+(i+1)} aria-pressed={id===selected} onClick={()=>setSelected(id)}><img alt="" src={photo(id)}/></button>)}</div></div><div><p className="eyebrow">{item.type}</p><h2>{item.title}</h2><p>{item.summary}</p><div className="actions">{item.video&&<a href={item.video} target="_blank" rel="noreferrer" className="btn outline"><Play size={16}/>Смотреть видеообзор</a>}<a className="btn quiet" href={item.url} target="_blank" rel="noreferrer">Исходная публикация</a></div></div></div>;
 }
 export function TakoProcess(){
   return <section id="process" className="section alternate"><div className="container about-grid tako-process"><figure className="about-photo"><img src={photo('studio-1')} alt="Кухня в 3D на экране в мастерской TAKO" loading="lazy"/><figcaption>Обсуждение 3D-проекта в мастерской TAKO. <a href="https://vk.ru/wall-104535928_1043" target="_blank" rel="noreferrer">Публикация</a></figcaption><details className="breakdown"><summary>Рабочее место проектировщика</summary><img className="studio-secondary" src={photo('studio-2')} alt="Два экрана с моделью кухни в мастерской TAKO" loading="lazy"/></details></figure><div><p className="eyebrow">Работа с TAKO</p><h2>От разговора до монтажа</h2><ol className="phases">
-    <li><strong>Обсуждаем задачу</strong><span>Расскажите, как пользуетесь кухней, какую технику планируете и что нужно хранить под рукой.</span></li>
-    <li><strong>Показываем 3D-проект</strong><span>Вместе смотрим, где открываются дверцы, как устроено наполнение и как сочетаются материалы.</span></li>
+    <li><strong>Вы собираете кухню</strong><span>Введите размеры, расставьте технику и выберите фасады. Сохраните ссылку или отправьте эскиз в TAKO.</span></li>
+    <li><strong>TAKO проверяет эскиз</strong><span>Мастерская открывает вашу модель и уточняет размеры, материалы и смету. Обсуждение начинается с ваших решений.</span></li>
     <li><strong>Изготавливаем и устанавливаем</strong><span>Та же команда готовит мебель по согласованному проекту и монтирует её на месте.</span></li>
     </ol><a className="btn outline" href={tel}>Созвониться с TAKO</a></div></div></section>;
 }
