@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {kitchenCost,kitchenDefault,kitchenPlan,normalizeKitchen,islandPosition,normalizeWardrobe,doorCount,dim} from '../src/pricing.ts';
+import {budgetOption,fromArea,opening} from '../src/kitchen-layout.ts';
+test('sink, hob and hood are present in the starting configuration',()=>{
+  const plan=kitchenPlan(kitchenDefault);
+  assert.ok(kitchenDefault.hood);
+  assert.deepEqual(plan.runs[0].modules.filter(item=>item.kind==='sink'||item.kind==='hob').map(item=>item.kind),['sink','hob']);
+});
+test('all supported plans use bounded, non-overlapping modules',()=>{
+  for(const layout of ['straight','corner','u','g','island'] as const)for(const width of [1200,2900,3900,6500]){
+    const config=normalizeKitchen({layout,a:width,appliances:['hob','dishwasher','washer','fridge','microwave']});
+    const {runs}=kitchenPlan(config);
+    assert.ok(runs.some(r=>r.modules.some(m=>m.kind==='sink')));
+    assert.ok(runs.some(r=>r.modules.some(m=>m.kind==='hob')));
+    for(const run of runs){
+      assert.ok(run.modules.every((m,i)=>m.width>=0&&(i===0||m.start>=run.modules[i-1].start+run.modules[i-1].width-.001)));
+      assert.ok(Math.abs(run.modules.reduce((n,m)=>n+m.width,0)-run.length)<.001);
+    }
+    const estimate=kitchenCost(config);
+    assert.ok(estimate.min<estimate.price&&estimate.price<estimate.max);
+    assert.equal(estimate.price,estimate.items.reduce((n,item)=>n+item.value,0));
+  }
+});
+test('fixtures move between free positions and the request survives normalization',()=>{
+  const config=normalizeKitchen({layout:'corner',a:3400,b:2200,positions:{sink:{run:1,position:72},hob:{run:0,position:70}}});
+  const moved=kitchenPlan(config);
+  assert.equal(moved.runs[1].modules.find(m=>m.kind==='sink')?.width,540);
+  assert.deepEqual(normalizeKitchen(config),config);
+  assert.equal(opening(1500,100,3200).x,750);
+});
+test('drawer counts, round sink range and per-module dimensions are validated',()=>{
+  const configuration=normalizeKitchen({layout:'straight',a:5200,roundSink:true,sinkWidth:650,storage:'custom',cabinetOverrides:{'0:0':'drawers'},cabinetDetails:{'0:0':{count:4,face:550,flap:'lift'}}});
+  assert.equal(configuration.sinkWidth,480);
+  assert.equal(configuration.cabinetDetails['0:0'].count,4);
+  assert.ok(configuration.cabinetDetails['0:0'].face*4<configuration.workHeight);
+  assert.equal(kitchenPlan(configuration).individualDrawers,4);
+  assert.ok(kitchenCost(configuration).price>kitchenCost({...configuration,cabinetOverrides:{}}).price);
+});
+test('area sizing, island movement and budget keep mandatory hardware',()=>{
+  const compact=fromArea(kitchenDefault,8);
+  assert.ok(Math.abs(compact.a*compact.roomDepth/1e6-8)<.2);
+  assert.ok(compact.approximate);
+  const position=islandPosition(normalizeKitchen({...compact,layout:'island',islandGap:1200,islandOffset:1800}));
+  assert.ok(position.x<1800&&position.z>1800);
+  const plan=budgetOption(normalizeKitchen({material:'veneer',top:'quartz'}),150000);
+  assert.equal(plan.config.sink,true);assert.ok(plan.config.appliances.includes('hob'));
+  assert.ok(plan.estimate.price<kitchenCost({material:'veneer',top:'quartz'}).price);
+});
+test('wardrobe continues to support two sections and two sliding leaves',()=>{
+  const model=normalizeWardrobe({w:3500,h:2400,d:700,doors:'slide',count:2,leaves:2,mirror:'left'});
+  assert.equal(model.count,2);assert.equal(doorCount(model),2);
+  assert.equal(dim('',1,10,5),5);
+});
