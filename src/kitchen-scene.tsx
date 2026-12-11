@@ -129,7 +129,7 @@ function buildStudio(host:HTMLDivElement, initial:Kitchen, fail:()=>void,toggleL
     try{renderer.render(scene,camera);}catch{stopped=true;fail();}
     if(animating||moved)draw();
   }
-  function frameCamera(reset:boolean){
+  function frameCamera(reset:boolean,preserveTarget=false){
     const from=camera.position.clone().sub(controls.target);
     if(reset||from.length()<.1)from.set(2.18*viewSide,2.45,5.2);
     const direction=from.clone().normalize(),right=new T.Vector3(0,1,0).cross(direction).normalize();
@@ -141,18 +141,19 @@ function buildStudio(host:HTMLDivElement, initial:Kitchen, fail:()=>void,toggleL
       const screen=Math.max(Math.abs(local.dot(right))/(camera.aspect*tangent),Math.abs(local.dot(up))/tangent);
       distance=Math.max(distance,local.dot(direction)+screen*1.17);
     }
-    const ratio=reset?1:T.MathUtils.clamp(from.length()/span,.58,1.8);
-    span=distance;controls.target.copy(center);controls.cursor.copy(center);
+    const ratio=reset?1:preserveTarget?from.length()/span:T.MathUtils.clamp(from.length()/span,.58,1.8);
+    span=distance;controls.cursor.copy(center);
+    if(!preserveTarget)controls.target.copy(center);
     controls.maxTargetRadius=Math.max(2.75,bounds.getSize(new T.Vector3()).length()*.65);
     controls.minDistance=.28;controls.maxDistance=span*2.35;
-    camera.position.copy(center).add(from.setLength(distance*ratio));
+    camera.position.copy(controls.target).add(from.setLength(T.MathUtils.clamp(distance*ratio,controls.minDistance,controls.maxDistance)));
     controls.update();draw();
   }
   function resize(){
     if(!host.clientWidth||!host.clientHeight)return;
     const aspect=host.clientWidth/host.clientHeight,old=camera.aspect;
     camera.aspect=aspect;camera.updateProjectionMatrix();renderer.setSize(host.clientWidth,host.clientHeight,false);
-    if(Math.abs(old-aspect)>.01)frameCamera(false);
+    if(Math.abs(old-aspect)>.01)frameCamera(false,Boolean(previousShape));
     draw();
   }
   function box(parent:T.Group,x:number,y:number,z:number,w:number,h:number,d:number,mat:T.Material, radius=.003){
@@ -550,7 +551,14 @@ function buildStudio(host:HTMLDivElement, initial:Kitchen, fail:()=>void,toggleL
   const ray=new T.Raycaster(), point=new T.Vector2();
   let pointerOrigin:T.Vector2|null=null;
   const pointers=new Set<number>();
+  const setTouchControls=(touch:boolean)=>{
+    controls.enablePan=!touch;
+    controls.zoomToCursor=!touch;
+    controls.zoomSpeed=touch?1.25:.8;
+  };
+  const wheel=()=>setTouchControls(false);
   const down=(e:PointerEvent)=>{
+    setTouchControls(e.pointerType==='touch');
     pointers.add(e.pointerId);
     pointerOrigin=pointers.size===1&&e.button===0&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey?new T.Vector2(e.clientX,e.clientY):null;
   };
@@ -580,7 +588,8 @@ function buildStudio(host:HTMLDivElement, initial:Kitchen, fail:()=>void,toggleL
   }
   const lost=(e:Event)=>{e.preventDefault();fail();};
   const cancel=(e:PointerEvent)=>{pointers.delete(e.pointerId);pointerOrigin=null;};
-  canvas.addEventListener('webglcontextlost',lost);canvas.addEventListener('pointerdown',down);canvas.addEventListener('pointerup',up);
+  canvas.addEventListener('webglcontextlost',lost);canvas.addEventListener('pointerdown',down,true);canvas.addEventListener('pointerup',up);
+  canvas.addEventListener('wheel',wheel,{capture:true,passive:true});
   canvas.addEventListener('pointercancel',cancel);
   controls.addEventListener('change',draw);
   const observer=new ResizeObserver(resize);observer.observe(host);
@@ -595,6 +604,8 @@ function buildStudio(host:HTMLDivElement, initial:Kitchen, fail:()=>void,toggleL
   },dispose(){
     stopped=true;cancelAnimationFrame(frame);observer.disconnect();controls.dispose();
     canvas.removeEventListener('webglcontextlost',lost);
+    canvas.removeEventListener('pointerdown',down,true);canvas.removeEventListener('pointerup',up);
+    canvas.removeEventListener('pointercancel',cancel);canvas.removeEventListener('wheel',wheel,true);
     geometry.forEach(g=>g.dispose());textures.forEach(t=>t.dispose());registered.forEach(m=>m.dispose());
     floor.geometry.dispose();environment.dispose();sun.shadow.dispose();renderer.dispose();renderer.forceContextLoss();canvas.remove();
   }};

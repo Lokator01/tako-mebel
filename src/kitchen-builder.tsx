@@ -1,5 +1,5 @@
 import {lazy,Suspense,useEffect,useRef,useState} from 'react';
-import {Download,Lightbulb,Maximize2,Minus,Plus,RotateCcw} from 'lucide-react';
+import {Download,Lightbulb,Maximize2,Minimize2,Minus,Plus,RotateCcw} from 'lucide-react';
 import {contacts} from './brand';
 import {swatch} from './catalog';
 import {Check,Segments,Select,Size} from './ui';
@@ -50,8 +50,11 @@ export function KitchenBuilder({k,onChange,budget,setBudget,onSubmit,onShare,onR
   const [fixture,setFixture]=useState<Fixture>('sink'),[failed,setFailed]=useState(false),[near,setNear]=useState(false);
   const [command,setCommand]=useState<SceneCommand|null>(null),[status,setStatus]=useState(''),[exporting,setExporting]=useState(false);
   const [area,setArea]=useState(''),[moduleId,setModuleId]=useState('');
+  const [expanded,setExpanded]=useState(false),[nativeFullscreen,setNativeFullscreen]=useState(false);
   const viewport=useRef<HTMLDivElement>(null),panel=useRef<HTMLDivElement>(null);
+  const fullscreenButton=useRef<HTMLButtonElement>(null);
   const active=view==='3d'&&!failed&&contacts.enable3D;
+  const full=expanded||nativeFullscreen;
   const {plan,notes}=kitchenSummary(k);
   const fixtures:Fixture[]=['sink',...k.appliances,...towerIds.slice(0,k.towers)];
   const modules=plan.runs.flatMap((run,i)=>run.modules.filter(m=>m.id&&m.width>=330&&!(run.island&&k.islandStyle==='bar')).map(module=>({module,run,label:'Шкаф '+(Number(module.id!.split(':')[1])+1)+' — '+runName(i,run).toLowerCase()+', '+Math.round(module.width/10)+' см'})));
@@ -66,6 +69,28 @@ export function KitchenBuilder({k,onChange,budget,setBudget,onSubmit,onShare,onR
     const observer=new IntersectionObserver(([entry])=>{if(entry.isIntersecting)setNear(true);},{rootMargin:'200px'});
     observer.observe(node);return ()=>observer.disconnect();
   },[near]);
+  useEffect(()=>{
+    const update=()=>setNativeFullscreen(document.fullscreenElement===viewport.current);
+    document.addEventListener('fullscreenchange',update);
+    return ()=>document.removeEventListener('fullscreenchange',update);
+  },[]);
+  useEffect(()=>{
+    if(!expanded)return;
+    fullscreenButton.current?.focus({preventScroll:true});
+    const handleKey=(event:KeyboardEvent)=>{
+      if(event.key==='Escape'){setExpanded(false);fullscreenButton.current?.focus({preventScroll:true});}
+      if(event.key!=='Tab')return;
+      const buttons=viewport.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)');
+      if(!buttons?.length)return;
+      const first=buttons[0],last=buttons[buttons.length-1];
+      if(!viewport.current?.contains(document.activeElement)||document.activeElement===(event.shiftKey?first:last)){
+        event.preventDefault();
+        (event.shiftKey?last:first).focus();
+      }
+    };
+    document.addEventListener('keydown',handleKey);
+    return ()=>document.removeEventListener('keydown',handleKey);
+  },[expanded]);
   const set=<K extends keyof Kitchen>(key:K,value:Kitchen[K])=>onChange(normalizeKitchen({...k,[key]:value}));
   const move=(name:Fixture,to:Spot)=>set('positions',{...k.positions,[name]:to});
   const setDetail=(delta:Partial<CabinetDetail>)=>set('cabinetDetails',{...k.cabinetDetails,[id]:{...detail,...delta}});
@@ -92,9 +117,13 @@ export function KitchenBuilder({k,onChange,budget,setBudget,onSubmit,onShare,onR
     saveFile(new Blob([result],{type:'model/gltf-binary'}),'TAKO-кухня.glb');
     setStatus('Модель сохранена. Откройте GLB в просмотрщике с поддержкой glTF.');
   }
-  async function fullscreen(){
-    try{if(document.fullscreenElement){await document.exitFullscreen();return;}await viewport.current?.requestFullscreen();}
-    catch{setStatus('Полноэкранный режим недоступен в этом браузере.');}
+  async function fullscreen(touch:boolean){
+    if(expanded){setExpanded(false);return;}
+    if(document.fullscreenElement===viewport.current){await document.exitFullscreen();return;}
+    if(!touch&&!matchMedia('(pointer: coarse)').matches&&viewport.current?.requestFullscreen){
+      try{await viewport.current.requestFullscreen();return;}catch{/* Use the in-page view if fullscreen is blocked. */}
+    }
+    setExpanded(true);
   }
   const planView=<FloorPlan k={k} onMove={move} active={fixture} onActive={f=>{setFixture(f);setTab('fixtures');}} cabinet={tab==='modules'?id:''} onCabinet={target=>chooseCabinet(target,true)}/>;
   return <><div className="tako-builder-top" aria-label="Быстрые действия конструктора">
@@ -103,12 +132,13 @@ export function KitchenBuilder({k,onChange,budget,setBudget,onSubmit,onShare,onR
     <button onClick={()=>{setTab('modules');setView('plan');}}>Выбрать шкаф на плане</button>
   </div><div className="builder-grid tako-builder"><div className="visual-column">
     <div className="preview-options"><Segments label="Вид проекта" value={active?'3d':'plan'} options={{'3d':'3D‑модель',plan:'План сверху'}} onChange={v=>{setView(v);setFailed(false);}}/><div className="segments">{active&&<><button aria-pressed={room} onClick={()=>setRoom(!room)}>Стены</button><button aria-pressed={inside} onClick={()=>setInside(!inside)}>{inside?'Закрыть шкафы':'Открыть шкафы'}</button>{k.light&&<button aria-pressed={k.switchOn} onClick={()=>set('switchOn',!k.switchOn)}><Lightbulb size={14}/> {k.switchOn?'Выключить свет':'Включить свет'}</button>}</>}</div></div>
-    <div ref={viewport} className={'tako-model '+(active?'wardrobe-visual':'tako-model-plan')}>
-      {active&&near?<><Suspense fallback={<div className="scene-loading" role="status">Загружаем 3D‑модель…</div>}><KitchenScene config={k} wall={room} inside={inside} command={command} onFailure={()=>setFailed(true)} onExport={exportFile} onLight={()=>set('switchOn',!k.switchOn)} onCabinet={target=>tab==='modules'&&chooseCabinet(target)}/></Suspense><div className="scene-top"><span className="scene-label">{layouts[k.layout]}</span><button className="icon-btn" aria-label="На весь экран" onClick={()=>void fullscreen()}><Maximize2 size={17}/></button></div>
+    <div className={active?'tako-model-frame':undefined}>
+    <div ref={viewport} className={'tako-model '+(active?'wardrobe-visual':'tako-model-plan')+(expanded?' expanded':'')} role={full?'dialog':undefined} aria-modal={full||undefined} aria-label={full?'3D‑модель кухни':undefined}>
+      {active&&near?<><Suspense fallback={<div className="scene-loading" role="status">Загружаем 3D‑модель…</div>}><KitchenScene config={k} wall={room} inside={inside} command={command} onFailure={()=>{setFailed(true);setExpanded(false);if(document.fullscreenElement===viewport.current)void document.exitFullscreen();}} onExport={exportFile} onLight={()=>set('switchOn',!k.switchOn)} onCabinet={target=>tab==='modules'&&chooseCabinet(target)}/></Suspense><div className="scene-top"><span className="scene-label">{layouts[k.layout]}</span><button ref={fullscreenButton} className="icon-btn" aria-label={full?'Выйти из полноэкранного режима':'На весь экран'} onClick={e=>void fullscreen('pointerType' in e.nativeEvent&&e.nativeEvent.pointerType==='touch')}>{full?<Minimize2 size={17}/>:<Maximize2 size={17}/>}</button></div>
         <div className="scene-tools">{room&&k.light&&<button className="icon-btn" aria-label="К выключателю" title="К выключателю" onClick={()=>send('switch')}><Lightbulb size={17}/></button>}<button className="icon-btn" aria-label="Исходный ракурс" title="Исходный ракурс" onClick={()=>send('reset')}><RotateCcw size={17}/></button><button className="icon-btn" aria-label="Приблизить" onClick={()=>send('in')}><Plus size={19}/></button><button className="icon-btn" aria-label="Отдалить" onClick={()=>send('out')}><Minus size={19}/></button></div></>:planView}
-    </div>
+    </div></div>
     {failed&&<p className="fine plan-fallback" role="status">В этом браузере доступен интерактивный план. Размеры, техника и материалы сохраняются в ссылке на проект.</p>}
-    <div className="model-foot"><p className="fine">{active?'Колесо приближает точку под курсором. Правая кнопка мыши или два пальца смещают камеру. Коснитесь фасада, чтобы открыть его.':''}</p>{active&&near&&<button className="btn quiet" disabled={exporting} onClick={()=>{setStatus('');setExporting(true);send('export');}}><Download size={16}/>{exporting?'Готовим файл…':'Скачать 3D (.glb)'}</button>}</div>
+    <div className="model-foot"><p className="fine">{active&&<><span className="model-mouse-help">Колесо приближает точку под курсором. Правая кнопка мыши смещает камеру. </span><span className="model-touch-help">Одним пальцем вращайте модель, двумя меняйте масштаб. </span>Нажмите на фасад, чтобы открыть его.</>}</p>{active&&near&&<button className="btn quiet" disabled={exporting} onClick={()=>{setStatus('');setExporting(true);send('export');}}><Download size={16}/>{exporting?'Готовим файл…':'Скачать 3D (.glb)'}</button>}</div>
     {status&&<p className="fine" role="status">{status}</p>}{notes.length>0&&<div className="config-warning" role="status">{notes.map(note=><p key={note}>{note}</p>)}</div>}
   </div><div ref={panel} className="config-panel tako-controls">
     <Segments label="Настройки кухни" value={tab} options={tabs} onChange={setTab}/>
