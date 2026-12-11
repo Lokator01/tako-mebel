@@ -29,6 +29,14 @@ test('fixtures move between free positions and the request survives normalizatio
   assert.deepEqual(normalizeKitchen(config),config);
   assert.equal(opening(1500,100,3200).x,750);
 });
+test('adding a dishwasher compacts fragmented space when there is room on the same wall',()=>{
+  const config=normalizeKitchen({a:3200,positions:{sink:{run:0,position:30},hob:{run:0,position:70},dishwasher:{run:0,position:50}},appliances:['hob','dishwasher']});
+  const plan=kitchenPlan(config);
+  assert.equal(plan.missing.length,0);
+  const fixtures=plan.runs[0].modules.filter(m=>m.kind!=='cabinet');
+  assert.equal(fixtures.length,3);
+  assert.ok(fixtures.every((m,i)=>i===0||m.start>=fixtures[i-1].start+fixtures[i-1].width));
+});
 test('drawer counts, round sink range and per-module dimensions are validated',()=>{
   const configuration=normalizeKitchen({layout:'straight',a:5200,roundSink:true,sinkWidth:650,storage:'custom',cabinetOverrides:{'0:0':'drawers'},cabinetDetails:{'0:0':{count:4,face:550,flap:'lift'}}});
   assert.equal(configuration.sinkWidth,480);

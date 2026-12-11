@@ -58,7 +58,7 @@
 .tako-model:fullscreen{height:100%;background:#c1b09c}
 .tako-model-plan{border-radius:7px;overflow:hidden;border:1px solid var(--line)}
 .floor-plan{padding:12px;background:#d5c6b3;text-align:center}
-.floor-plan svg{display:block;width:100%;height:clamp(274px,39vw,540px)}
+.floor-plan svg{display:block;width:100%;height:clamp(274px,39vw,540px);touch-action:none}
 .floor-plan .fine{color:#4a3c31}
 .plan-fixture{cursor:grab;touch-action:none}
 .plan-fixture:active,.plan-fixture.dragging{cursor:grabbing}

@@ -179,16 +179,29 @@ export function kitchenPlan(k:Kitchen){
     return spaces;
   }
   function place(kind:KitchenModule['kind'],width:number,preferred:Spot,portable=false){
-    const possible=runs.flatMap((run,index)=>{
-      if((run.island&&k.islandStyle==='bar')||((run.island||run.peninsula)&&!portable))return [];
+    const eligible=runs.map((run,index)=>({run,index})).filter(({run})=>!(run.island&&k.islandStyle==='bar')&&(!(run.island||run.peninsula)||portable));
+    const possible=eligible.flatMap(({run,index})=>{
       return gaps(run).filter(g=>g.end-g.start>=width).map(g=>{
         const desired=run.length*preferred.position/100-width/2;
         const start=Math.round(Math.max(g.start,Math.min(desired,g.end-width)));
-        return {run,start,score:(index===preferred.run?0:10000)+Math.abs(desired-start)};
+        return {run,index,start,score:(index===preferred.run?0:10000)+Math.abs(desired-start)};
       });
     }).sort((a,b)=>a.score-b.score);
-    if(possible[0])append(possible[0].run,kind,possible[0].start,width);
-    return !!possible[0];
+    const preferredFits=eligible.some(({run,index})=>index===preferred.run&&run.length-run.modules.reduce((total,m)=>total+m.width,0)>=width);
+    if(possible[0]&&(possible[0].index===preferred.run||!preferredFits)){append(possible[0].run,kind,possible[0].start,width);return true;}
+    // Narrow free fragments can still hold a new appliance if nearby units shift.
+    const compact=eligible.sort((a,b)=>Number(b.index===preferred.run)-Number(a.index===preferred.run)).find(({run})=>run.length-run.modules.reduce((total,m)=>total+m.width,0)>=width);
+    if(!compact)return false;
+    const run=compact.run,left=run.modules.find(m=>m.kind==='blind'&&m.start===0)?.width??0;
+    const right=run.modules.find(m=>m.kind==='blind'&&m.start>0)?.start??run.length;
+    append(run,kind,run.length*preferred.position/100-width/2,width);
+    const movable=run.modules.filter(m=>m.kind!=='blind').sort((a,b)=>a.start+a.width/2-b.start-b.width/2);
+    let remaining=movable.reduce((total,m)=>total+m.width,0),cursor=left;
+    for(const module of movable){
+      module.start=Math.round(Math.max(cursor,Math.min(module.start,right-remaining)));
+      cursor=module.start+module.width;remaining-=module.width;
+    }
+    return true;
   }
   for(const id of ['sink','hob','dishwasher','fridge','washer','microwave'] as const){
     if(id!=='sink'&&!k.appliances.includes(id))continue;

@@ -114,6 +114,7 @@ export function KitchenBuilder({k,onChange,budget,setBudget,onSubmit,onShare,onR
         <Select label="Сторона" value={String(Math.min(spot.run,plan.runs.length-1))} options={Object.fromEntries(plan.runs.map((r,i)=>[i,runName(i,r)]))} onChange={v=>move(fixture,{...spot,run:Number(v)})}/>
         <Size label="Положение вдоль стороны" min={0} max={100} value={spot.position} unit="%" step={1} onChange={v=>move(fixture,{...spot,position:v})}/>
         {actual&&actual.run!==spot.run&&<p className="fine">На выбранной стороне мало места. Модуль размещён на другой стороне.</p>}
+        {actual&&actual.run===spot.run&&Math.abs(actual.position-spot.position)>12&&<p className="fine">Модуль сдвинут к ближайшему свободному месту.</p>}
         <button className="btn outline" onClick={()=>setView(active?'plan':'3d')}>{active?'Перетаскивать на плане':'Посмотреть изменения в 3D'}</button>
         <Select label="Мойка" value={k.roundSink?'round':'rect'} options={{rect:'Прямоугольная',round:'Круглая'}} onChange={v=>set('roundSink',v==='round')}/><Size label={k.roundSink?'Диаметр мойки':'Ширина мойки'} min={300} max={k.roundSink?480:650} value={k.sinkWidth} onChange={v=>set('sinkWidth',v)}/>
         <p className="fine">Мойка и газовая панель включены в эскиз. Коммуникации и модели приборов уточняются при проектировании.</p>
