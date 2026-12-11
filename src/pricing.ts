@@ -12,7 +12,7 @@ export const cabinetOptions={default:'По общему наполнению',st
 export type CabinetOption=keyof typeof cabinetOptions;
 export type Spot={run:number;position:number};
 export type Fixture=Appliance|'sink';
-export type CabinetDetail={count:number;face:number;flap:'hinge'|'lift'|'none'};
+export type CabinetDetail={count:number;face:number;width?:number;flap:'hinge'|'lift'|'none'};
 export type Kitchen = { layout:Layout; a:number; b:number; c:number; islandLength:number; islandDepth:number; material:Facade; tone:Tone; upper:Tone|''; top:Top; drawers:boolean; ceiling:boolean; light:boolean; noUpper:boolean; hardware:boolean; towers:number; splash:boolean; sink:boolean; approximate:boolean; appliances:Appliance[]; storage:'standard'|'drawers'|'custom'; drawerModules:number; shelfModules:number; cabinetOverrides:Record<string,CabinetOption>;
   height:number; roomDepth:number; workHeight:number; upperHeight:number; body:Tone|''; peninsula:number; windowWidth:number; windowAt:number; doorWidth:number; doorAt:number; outlets:number; socketAt:number; switchOn:boolean; hood:boolean; sinkWidth:number; roundSink:boolean; positions:Partial<Record<Fixture,Spot>>; cabinetDetails:Record<string,CabinetDetail>; islandStyle:'cabinets'|'bar'; islandOffset:number; islandGap:number; stools:number; popSocket:boolean;
 };
@@ -75,7 +75,7 @@ export function normalizeKitchen(input:Partial<Kitchen>={}):Kitchen {
   k.positions=Object.fromEntries(Object.entries(k.positions??{}).filter(([kind,value])=>value&&typeof value==='object'&&(kind==='sink'||Object.hasOwn(applianceLabels,kind))).map(([kind,value])=>[kind,{run:dim(value.run,0,3,0),position:dim(value.position,0,100,50)}]));
   k.cabinetDetails=Object.fromEntries(Object.entries(k.cabinetDetails??{}).filter(([id,value])=>moduleId.test(id)&&value&&typeof value==='object').map(([id,value])=>{
     const count=dim(value.count,1,4,1),maximum=Math.min(550,Math.floor((k.workHeight-125)/count));
-    return [id,{count,face:dim(value.face,110,maximum,Math.min(240,maximum)),flap:choice(value.flap,['hinge','lift','none'] as const,'hinge')}];
+    return [id,{count,face:dim(value.face,110,maximum,Math.min(240,maximum)),width:dim(value.width,0,850,0),flap:choice(value.flap,['hinge','lift','none'] as const,'hinge')}];
   }));
   if(k.noUpper) k.ceiling=false;
   return k;
@@ -138,7 +138,7 @@ export function bayGeometry(w:Wardrobe,bay:Bay){
   const distribute=(a:number,b:number,n:number)=>Array.from({length:n},(_,i)=>a+(b-a)*(i+1)/(n+1));
   return {rodY,drawerBase,loftY:w.h-285,shelves:[...distribute(bottom,drawerBase,shares),...distribute(above,top-hanging,bay.shelves-shares)]};
 }
-export type KitchenModule={kind:Fixture|'cabinet'|'tower'|'blind';width:number;drawers:boolean;shelves:boolean;id?:string;start:number;detail?:CabinetDetail};
+export type KitchenModule={kind:Fixture|'cabinet'|'tower'|'blind';width:number;drawers:boolean;shelves:boolean;id?:string;start:number;detail?:CabinetDetail;resizable?:{min:number;max:number}};
 export type KitchenRun={length:number;depth:number;island:boolean;peninsula:boolean;modules:KitchenModule[]};
 export const fixtureName=(id:Fixture)=>id==='sink'?'Мойка':applianceLabels[id];
 export const runName=(i:number,run:KitchenRun)=>run.island?'Остров':run.peninsula?'Полуостров':['Основная стена','Правая сторона','Левая сторона'][i];
@@ -201,14 +201,30 @@ export function kitchenPlan(k:Kitchen){
   for(const [runIndex,run] of runs.entries()){
     let i=0;
     for(const gap of gaps(run)){
-      const count=Math.ceil((gap.end-gap.start)/650);
-      const width=(gap.end-gap.start)/count;
+      const length=gap.end-gap.start,count=Math.ceil(length/650);
+      const minimum=Math.min(330,Math.floor(length/count));
+      const maximum=Math.min(850,length-(count-1)*minimum);
+      const widths=Array<number>(count).fill(length/count);
+      // Extra width comes from adjacent cabinets in the same gap. Appliances stay put.
       for(let j=0;j<count;j++){
+        const request=k.cabinetDetails[runIndex+':'+(i+j)]?.width;
+        if(!request||count===1)continue;
+        let delta=Math.max(minimum,Math.min(maximum,request))-widths[j];
+        const neighbors=widths.map((_,n)=>n).filter(n=>n!==j).sort((a,b)=>Math.abs(a-j)-Math.abs(b-j));
+        for(const n of neighbors){
+          const transfer=delta>0?Math.min(delta,widths[n]-minimum):Math.max(delta,widths[n]-maximum);
+          widths[n]-=transfer;widths[j]+=transfer;delta-=transfer;
+        }
+      }
+      let start=gap.start;
+      for(let j=0;j<count;j++){
+      const width=widths[j];
       const id=runIndex+':'+i;
       const manual=k.storage==='custom'?k.cabinetOverrides[id]:undefined;
       const drawers=width>=330&&(manual?manual==='drawers':k.storage==='drawers'||k.storage==='custom'&&drawerCount<k.drawerModules);
       const shelves=width>=330&&!drawers&&(manual?manual==='shelves':k.storage==='custom'&&shelfCount<k.shelfModules);
-      run.modules.push({id,kind:'cabinet',width,start:gap.start+j*width,drawers,shelves,detail:k.cabinetDetails[id]});
+      run.modules.push({id,kind:'cabinet',width,start,drawers,shelves,detail:k.cabinetDetails[id],resizable:count>1?{min:minimum,max:maximum}:undefined});
+      start+=width;
       if(drawers)drawerCount++;
       if(shelves)shelfCount++;
       i++;

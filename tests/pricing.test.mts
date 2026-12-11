@@ -47,6 +47,17 @@ test('area sizing, island movement and budget keep mandatory hardware',()=>{
   assert.equal(plan.config.sink,true);assert.ok(plan.config.appliances.includes('hob'));
   assert.ok(plan.estimate.price<kitchenCost({material:'veneer',top:'quartz'}).price);
 });
+test('changing one cabinet width leaves fixtures and total run length unchanged',()=>{
+  const config=normalizeKitchen({a:4300,positions:{sink:{run:0,position:10},hob:{run:0,position:25}}});
+  const initial=kitchenPlan(config).runs[0];
+  const selected=initial.modules.find(m=>m.id&&m.resizable);
+  assert.ok(selected?.id&&selected.resizable);
+  const width=Math.min(730,selected.resizable.max);
+  const changed=kitchenPlan(normalizeKitchen({...config,cabinetDetails:{[selected.id]:{count:1,face:240,width,flap:'hinge'}}})).runs[0];
+  assert.equal(changed.modules.find(m=>m.id===selected.id)?.width,width);
+  assert.deepEqual(changed.modules.filter(m=>m.kind!=='cabinet'),initial.modules.filter(m=>m.kind!=='cabinet'));
+  assert.ok(Math.abs(changed.modules.reduce((n,m)=>n+m.width,0)-changed.length)<.001);
+});
 test('wardrobe continues to support two sections and two sliding leaves',()=>{
   const model=normalizeWardrobe({w:3500,h:2400,d:700,doors:'slide',count:2,leaves:2,mirror:'left'});
   assert.equal(model.count,2);assert.equal(doorCount(model),2);

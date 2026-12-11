@@ -289,17 +289,17 @@ function buildStudio(host:HTMLDivElement, initial:Kitchen, fail:()=>void,toggleL
           box(group,x,base/2,front-.065,w-.014,base,.024,dark);
           if(module.kind==='microwave'){
             const middle=1.43;
-            door(id+':low',x,(base+1.23)/2,w,1.23-base,lower);
-            door(id+':up',x,(1.64+tallH)/2,w,tallH-1.64,upper);
+            door(id+':low',x,(base+1.23)/2,w,1.23-base,lower,front,guard);
+            door(id+':up',x,(1.64+tallH)/2,w,tallH-1.64,upper,front,guard);
             box(group,x,middle,front-.018,w-.060,.34,.155,glass);
             box(group,x+w*.346,middle,front+.066,w*.17,.31,.012,metal);
             box(group,x+w*.346,middle+.091,front+.076,.05,.024,.004,dark);
             box(group,x-w*.07,middle,front+.065,w*.58,.23,.012,seal);
           }else if(module.kind==='fridge'){
-            door(id+':low',x,.43,w,.64,lower);
-            door(id+':up',x,(.76+tallH)/2,w,tallH-.76,lower);
+            door(id+':low',x,.43,w,.64,lower,front,guard);
+            door(id+':up',x,(.76+tallH)/2,w,tallH-.76,lower,front,guard);
           }else{
-            door(id+':tower',x,(base+tallH)/2,w,tallH-base,lower);
+            door(id+':tower',x,(base+tallH)/2,w,tallH-base,lower,front,guard);
           }
           return;
         }
@@ -336,6 +336,9 @@ function buildStudio(host:HTMLDivElement, initial:Kitchen, fail:()=>void,toggleL
             const remaining=h-count*hDrawer;
             if(remaining>.085)door(id+':base',x,base+count*hDrawer+remaining/2,w,remaining-.008,lower,front,guard);
             else if(remaining>.01)box(group,x,base+count*hDrawer+remaining/2,front,w-.004,remaining-.004,.019,lower);
+          }else if(w>.65){
+            door(id+':base-l',x-w/4,(base+standardHeight)/2,w/2,h-.008,lower,front,{safe});
+            door(id+':base-r',x+w/4,(base+standardHeight)/2,w/2,h-.008,lower,front,{safe,reverse:true});
           }else door(id+':base',x,(base+standardHeight)/2,w,h-.008,lower,front,guard);
         }else box(group,x,(base+standardHeight)/2,front,w-.003,standardHeight-base,.020,lower);
         if(module.kind==='sink'){

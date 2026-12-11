@@ -130,6 +130,7 @@ export function KitchenBuilder({k,onChange,budget,setBudget,onSubmit,onShare,onR
         <Size label="Дополнительные пеналы" min={0} max={4} value={k.towers} unit="шт." step={1} onChange={v=>set('towers',v)}/>
         {selected&&<><Select label="Отдельный модуль" value={id} options={Object.fromEntries(modules.map(m=>[m.module.id,m.label]))} onChange={setModuleId}/>
         <Select label="Нижний шкаф" value={k.cabinetOverrides[id]??'default'} options={{...cabinetOptions,drawers:'Выдвижные ящики'}} onChange={v=>onChange(normalizeKitchen({...k,storage:'custom',cabinetOverrides:{...k.cabinetOverrides,[id]:v}}))}/>
+        {selected.module.resizable&&<Size label="Ширина модуля" value={Math.round(selected.module.width)} min={selected.module.resizable.min} max={selected.module.resizable.max} onChange={v=>setDetail({width:v})}/>}
         {k.cabinetOverrides[id]==='drawers'&&<><Size label="Количество ящиков" value={detail.count} min={1} max={4} unit="шт." step={1} onChange={v=>setDetail({count:v})}/><Size label="Высота фасада ящика" value={detail.face} min={110} max={Math.min(550,Math.floor((k.workHeight-125)/detail.count))} onChange={v=>setDetail({face:v})}/></>}
         <Select label="Верхний шкаф над модулем" value={detail.flap} options={{hinge:'Распашное открывание',lift:'Подъём вверх',none:'Без верхнего шкафа'}} onChange={v=>setDetail({flap:v})}/><button className="btn quiet" onClick={()=>{setView('3d');setInside(!inside);}}>{inside?'Закрыть все фасады':'Показать наполнение в 3D'}</button></>}
       </>}
