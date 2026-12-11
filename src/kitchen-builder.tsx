@@ -1,5 +1,5 @@
 import {lazy,Suspense,useEffect,useRef,useState} from 'react';
-import {Download,Lightbulb,Maximize2,Minimize2,Minus,Plus,RotateCcw} from 'lucide-react';
+import {Crosshair,Download,Lightbulb,Maximize2,Minimize2,Minus,Plus,RotateCcw} from 'lucide-react';
 import {contacts} from './brand';
 import {swatch} from './catalog';
 import {Check,Segments,Select,Size} from './ui';
@@ -92,6 +92,8 @@ export function KitchenBuilder({k,onChange,budget,setBudget,onSubmit,onShare,onR
     return ()=>document.removeEventListener('keydown',handleKey);
   },[expanded]);
   const set=<K extends keyof Kitchen>(key:K,value:Kitchen[K])=>onChange(normalizeKitchen({...k,[key]:value}));
+  const toggleLight=()=>set('switchOn',!k.switchOn);
+  const lightAction=k.switchOn?'Выключить свет':'Включить свет';
   const move=(name:Fixture,to:Spot)=>set('positions',{...k.positions,[name]:to});
   const setDetail=(delta:Partial<CabinetDetail>)=>set('cabinetDetails',{...k.cabinetDetails,[id]:{...detail,...delta}});
   const toggle=(name:Appliance)=>{
@@ -131,11 +133,15 @@ export function KitchenBuilder({k,onChange,budget,setBudget,onSubmit,onShare,onR
     <button onClick={openEditor}>Расставить технику на плане</button>
     <button onClick={()=>{setTab('modules');setView('plan');}}>Выбрать шкаф на плане</button>
   </div><div className="builder-grid tako-builder"><div className="visual-column">
-    <div className="preview-options"><Segments label="Вид проекта" value={active?'3d':'plan'} options={{'3d':'3D‑модель',plan:'План сверху'}} onChange={v=>{setView(v);setFailed(false);}}/><div className="segments">{active&&<><button aria-pressed={room} onClick={()=>setRoom(!room)}>Стены</button><button aria-pressed={inside} onClick={()=>setInside(!inside)}>{inside?'Закрыть шкафы':'Открыть шкафы'}</button>{k.light&&<button aria-pressed={k.switchOn} onClick={()=>set('switchOn',!k.switchOn)}><Lightbulb size={14}/> {k.switchOn?'Выключить свет':'Включить свет'}</button>}</>}</div></div>
+    <div className="preview-options"><Segments label="Вид проекта" value={active?'3d':'plan'} options={{'3d':'3D‑модель',plan:'План сверху'}} onChange={v=>{setView(v);setFailed(false);}}/><div className="segments">{active&&<><button aria-pressed={room} onClick={()=>setRoom(!room)}>Стены</button><button aria-pressed={inside} onClick={()=>setInside(!inside)}>{inside?'Закрыть шкафы':'Открыть шкафы'}</button>{k.light&&<button aria-pressed={k.switchOn} onClick={toggleLight}><Lightbulb size={14}/> {lightAction}</button>}</>}</div></div>
     <div className={active?'tako-model-frame':undefined}>
     <div ref={viewport} className={'tako-model '+(active?'wardrobe-visual':'tako-model-plan')+(expanded?' expanded':'')} role={full?'dialog':undefined} aria-modal={full||undefined} aria-label={full?'3D‑модель кухни':undefined}>
-      {active&&near?<><Suspense fallback={<div className="scene-loading" role="status">Загружаем 3D‑модель…</div>}><KitchenScene config={k} wall={room} inside={inside} command={command} onFailure={()=>{setFailed(true);setExpanded(false);if(document.fullscreenElement===viewport.current)void document.exitFullscreen();}} onExport={exportFile} onLight={()=>set('switchOn',!k.switchOn)} onCabinet={target=>tab==='modules'&&chooseCabinet(target)}/></Suspense><div className="scene-top"><span className="scene-label">{layouts[k.layout]}</span><button ref={fullscreenButton} className="icon-btn" aria-label={full?'Выйти из полноэкранного режима':'На весь экран'} onClick={e=>void fullscreen('pointerType' in e.nativeEvent&&e.nativeEvent.pointerType==='touch')}>{full?<Minimize2 size={17}/>:<Maximize2 size={17}/>}</button></div>
-        <div className="scene-tools">{room&&k.light&&<button className="icon-btn" aria-label="К выключателю" title="К выключателю" onClick={()=>send('switch')}><Lightbulb size={17}/></button>}<button className="icon-btn" aria-label="Исходный ракурс" title="Исходный ракурс" onClick={()=>send('reset')}><RotateCcw size={17}/></button><button className="icon-btn" aria-label="Приблизить" onClick={()=>send('in')}><Plus size={19}/></button><button className="icon-btn" aria-label="Отдалить" onClick={()=>send('out')}><Minus size={19}/></button></div></>:planView}
+      {active&&near?<><Suspense fallback={<div className="scene-loading" role="status">Загружаем 3D‑модель…</div>}><KitchenScene config={k} wall={room} inside={inside} command={command} onFailure={()=>{setFailed(true);setExpanded(false);if(document.fullscreenElement===viewport.current)void document.exitFullscreen();}} onExport={exportFile} onLight={toggleLight} onCabinet={target=>tab==='modules'&&chooseCabinet(target)}/></Suspense><div className="scene-top"><span className="scene-label">{layouts[k.layout]}</span><button ref={fullscreenButton} className="icon-btn" aria-label={full?'Выйти из полноэкранного режима':'На весь экран'} onClick={e=>void fullscreen('pointerType' in e.nativeEvent&&e.nativeEvent.pointerType==='touch')}>{full?<Minimize2 size={17}/>:<Maximize2 size={17}/>}</button></div>
+        <div className="scene-tools">
+          {k.light&&<button className="icon-btn" aria-label={lightAction} title={lightAction} aria-pressed={k.switchOn} onClick={toggleLight}><Lightbulb size={17}/></button>}
+          {room&&k.light&&<button className="icon-btn" aria-label="К выключателю" title="К выключателю" onClick={()=>send('switch')}><Crosshair size={17}/></button>}
+          <button className="icon-btn" aria-label="Исходный ракурс" title="Исходный ракурс" onClick={()=>send('reset')}><RotateCcw size={17}/></button><button className="icon-btn" aria-label="Приблизить" onClick={()=>send('in')}><Plus size={19}/></button><button className="icon-btn" aria-label="Отдалить" onClick={()=>send('out')}><Minus size={19}/></button>
+        </div></>:planView}
     </div></div>
     {failed&&<p className="fine plan-fallback" role="status">В этом браузере доступен интерактивный план. Размеры, техника и материалы сохраняются в ссылке на проект.</p>}
     <div className="model-foot"><p className="fine">{active&&<><span className="model-mouse-help">Колесо приближает точку под курсором. Правая кнопка мыши смещает камеру. </span><span className="model-touch-help">Одним пальцем вращайте модель, двумя меняйте масштаб. </span>Нажмите на фасад, чтобы открыть его.</>}</p>{active&&near&&<button className="btn quiet" disabled={exporting} onClick={()=>{setStatus('');setExporting(true);send('export');}}><Download size={16}/>{exporting?'Готовим файл…':'Скачать 3D (.glb)'}</button>}</div>

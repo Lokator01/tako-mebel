@@ -35,7 +35,7 @@ try{
   await starter.mouse.up({button:'right'});
   assert.notDeepEqual(await starterCanvas.screenshot(),before);
   await button('К выключателю',starter).click();
-  const light=starter.getByRole('button',{name:/^(Выключить|Включить) свет$/});
+  const light=starter.locator('.scene-tools').getByRole('button',{name:/^(Выключить|Включить) свет$/});
   const lit=await light.getAttribute('aria-pressed');
   await starterCanvas.click({position:{x:view.width/2,y:view.height/2}});
   await starter.waitForFunction(state=>document.querySelector('.preview-options .lucide-lightbulb')?.closest('button')?.getAttribute('aria-pressed')!==state,lit);
@@ -65,6 +65,10 @@ try{
   assert.deepEqual(screen,{x:0,y:0,width:390,height:844});
   assert.equal(await phonePage.evaluate(()=>document.elementFromPoint(10,10)?.closest('.tako-model.expanded')!==null),true);
   await phonePage.waitForFunction(()=>document.querySelector('.scene-canvas canvas')?.height>=840);
+  const lamp=fullScene.getByRole('button',{name:/^(Выключить|Включить) свет$/});
+  const wasLit=await lamp.getAttribute('aria-pressed');
+  await lamp.tap();
+  assert.notEqual(await lamp.getAttribute('aria-pressed'),wasLit);
   const phoneTouch=await phone.newCDPSession(phonePage);
   const gesture=async(spread)=>{
     const fingers=(step)=>[{x:95+step*4-spread*step,y:365+step*2,id:1},{x:155+step*4+spread*step,y:365+step*2,id:2}];
