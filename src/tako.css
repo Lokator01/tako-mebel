@@ -39,7 +39,7 @@
 .tako-mode button[aria-pressed=true]{background:#533c2a;border-color:#d0aa81;color:#f8e6d3}
 .tako-mode a{margin-left:auto;color:#e2c29f}
 .tako-builder-top{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:15px}
-.tako-builder-top button{border:1px solid #6d5947;border-radius:5px;min-height:42px;padding:6px 11px;text-align:center;background:#2c231c;font-weight:650;color:#f2dfca;font-size:.81rem}
+.tako-builder-top button{border:1px solid #6d5947;border-radius:5px;min-height:42px;padding:6px 11px;text-align:center;background:#2c231c;font-weight:650;color:#f2dfca;font-size:.81rem;touch-action:manipulation}
 .tako-builder-top button[aria-pressed=true]{background:#4f6255;border-color:#8f9b85}
 .tako-builder-top .plan-action{background:#60432c;border-color:#b78f65}
 .tako-builder{grid-template-columns:minmax(0,1.52fr) minmax(330px,1fr)}

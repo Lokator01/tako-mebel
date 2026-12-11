@@ -94,6 +94,13 @@ try{
   await p.addInitScript(()=>{const original=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(type,...args){return type==='webgl2'?null:original.call(this,type,...args);};});
   await p.goto(new URL('#constructor',base).href);
   await p.getByText('В этом браузере доступен интерактивный план.',{exact:false}).waitFor();
+  await p.getByRole('button',{name:'Посудомойка',exact:true}).first().tap();
+  await p.locator('.floor-plan').getByRole('button',{name:'Посудомойка',exact:true}).waitFor();
+  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),390);
+  await p.getByRole('button',{name:'Отправить проект',exact:true}).tap();
+  await p.getByRole('dialog').getByLabel('Номер телефона').waitFor();
+  await p.reload();
+  await p.getByText('В этом браузере доступен интерактивный план.',{exact:false}).waitFor();
   const mobileSink=p.locator('.floor-plan').getByRole('button',{name:'Мойка',exact:true});
   await mobileSink.scrollIntoViewIfNeeded();
   const original=await mobileSink.boundingBox();
@@ -103,11 +110,6 @@ try{
   for(let i=1;i<=8;i++)await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+i*8,y}]});
   await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   assert.ok(Math.abs((await mobileSink.boundingBox()).x-original.x)>20);
-  await p.getByRole('button',{name:'Посудомойка',exact:true}).first().tap();
-  await p.locator('.floor-plan').getByRole('button',{name:'Посудомойка',exact:true}).waitFor();
-  assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),390);
-  await p.getByRole('button',{name:'Отправить проект',exact:true}).tap();
-  await p.getByRole('dialog').getByLabel('Номер телефона').waitFor();
   console.log('390 px with disabled WebGL: touch controls, editable floor plan, lead form, no horizontal overflow.');
   await mobile.close();
 }finally{await browser.close();}

@@ -5,7 +5,7 @@ import {opening} from './kitchen-layout';
 const codes:Record<Fixture,string>={sink:'Мойка',hob:'Плита',dishwasher:'ПММ',washer:'СМ',fridge:'Холод.',microwave:'СВЧ'};
 const fixture=(kind:string):kind is Fixture=>Object.hasOwn(codes,kind);
 export function FloorPlan({k,onMove,active,onActive}:{k:Kitchen;onMove:(id:Fixture,spot:Spot)=>void;active:Fixture;onActive:(f:Fixture)=>void}){
-  const svg=useRef<SVGSVGElement>(null),drag=useRef<{id:Fixture;x:number;y:number}|null>(null);
+  const svg=useRef<SVGSVGElement>(null),drag=useRef<{id:Fixture;x:number;y:number;target:SVGGElement}|null>(null);
   const [hover,setHover]=useState(false);
   const {runs}=kitchenPlan(k);
   const positions=runs.map((r,i)=>runPose(k,r,i));
@@ -18,6 +18,7 @@ export function FloorPlan({k,onMove,active,onActive}:{k:Kitchen;onMove:(id:Fixtu
     onPointerCancel={()=>{drag.current=null;setHover(false);}}
     onPointerUp={e=>{
       const start=drag.current;drag.current=null;setHover(false);
+      if(start?.target.hasPointerCapture(e.pointerId))start.target.releasePointerCapture(e.pointerId);
       const canvas=svg.current,matrix=canvas?.getScreenCTM();
       if(!canvas||!matrix||!start||Math.hypot(e.clientX-start.x,e.clientY-start.y)<5)return;
       const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse());
@@ -38,7 +39,7 @@ export function FloorPlan({k,onMove,active,onActive}:{k:Kitchen;onMove:(id:Fixtu
         return <g key={j} className={isFixture?'plan-fixture'+(hover&&active===id?' dragging':''):undefined}
           role={isFixture?'button':undefined} tabIndex={isFixture?0:undefined} aria-label={isFixture?fixtureName(id):undefined} aria-pressed={isFixture?active===id:undefined}
           onKeyDown={isFixture?e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onActive(id);}}:undefined}
-          onPointerDown={isFixture?e=>{onActive(id);drag.current={id,x:e.clientX,y:e.clientY};e.currentTarget.setPointerCapture(e.pointerId);}:undefined}>
+          onPointerDown={isFixture?e=>{onActive(id);drag.current={id,x:e.clientX,y:e.clientY,target:e.currentTarget};e.currentTarget.setPointerCapture(e.pointerId);}:undefined}>
           <rect x={x+4} y={-run.depth/2+4} width={Math.max(0,m.width-8)} height={run.depth-8} fill={isFixture?(active===id?'#4c675d':'#796653'):m.kind==='blind'?'#ad9a81':m.drawers?'#94764e':'#c3a889'} stroke="#eee1cd" strokeWidth="12"/>
           {isFixture&&<text x={x+m.width/2} y="34" textAnchor="middle" fill="#fff7eb" fontSize={Math.min(150,m.width*.25)} fontWeight="650">{codes[id]}</text>}
         </g>;})}
